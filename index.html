@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Controle Financeiro</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#4f46e5">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Finanças">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="tailwind.css">
+<script src="chart.umd.js"></script>
+<script src="xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f4f6fa;--surface:#fff;--surface2:#eef1f7;--text:#0f172a;--muted:#64748b;--border:#e2e8f0;--accent:#4f46e5;--pos:#059669;--neg:#e11d48;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1020;--surface:#131a2e;--surface2:#1a2340;--text:#e8ecf6;--muted:#93a0bd;--border:#243052;--accent:#818cf8;--pos:#34d399;--neg:#fb7185;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1020;--surface:#131a2e;--surface2:#1a2340;--text:#e8ecf6;--muted:#93a0bd;--border:#243052;--accent:#818cf8;--pos:#34d399;--neg:#fb7185;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px}
+.lbl{color:var(--muted);font-size:12px}
+.inp{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:8px 10px;font-size:14px;color:var(--text)}
+.btn{background:var(--accent);color:#fff;border-radius:10px;padding:8px 14px;font-size:14px;font-weight:600}
+.btn2{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:7px 12px;font-size:13px}
+.pill{padding:6px 14px;border-radius:999px;font-size:13px;white-space:nowrap;background:var(--surface);border:1px solid var(--border);color:var(--muted)}
+.pill.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+table{width:100%;font-size:13px;border-collapse:collapse}th{text-align:left;color:var(--muted);font-weight:500;padding:6px}
+td{padding:8px 6px;border-top:1px solid var(--border);vertical-align:top}.num{text-align:right;white-space:nowrap}
+.tag{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--surface2)}
+.big{font-size:20px;font-weight:700;margin-top:4px}
+</style>
+<script>addEventListener('error',e=>{let b=document.getElementById('errBar');if(!b){b=document.createElement('div');b.id='errBar';b.style.cssText='background:#e11d48;color:#fff;padding:8px 12px;font:12px system-ui;position:sticky;top:0;z-index:50';(document.body||document.documentElement).prepend(b)}b.style.display='block';b.textContent='Aviso: '+(e.message||'falha ao carregar')+(e.target&&e.target.src?' → '+e.target.src.split('/').slice(-2).join('/'):'')+(e.target&&e.target.href?' → '+e.target.href.split('/').pop():'')},true);</script>
+</head>
+<body>
+<div class="max-w-6xl mx-auto p-4 md:p-6 space-y-4">
+  <header class="flex items-center justify-between gap-2 flex-wrap">
+    <div><h1 class="text-xl md:text-2xl font-bold">💰 Controle Financeiro</h1><p class="lbl" id="sub"></p></div>
+    <div class="flex gap-2"><button class="btn2" id="bTheme">🌓 Tema</button><button class="btn2" id="bImp">⬆️ Importar planilha</button><input type="file" id="fFile" accept=".xlsx,.xls,.csv" hidden><button class="btn2" id="bEx">Exemplo</button><button class="btn2" id="bClr">Zerar</button></div>
+  </header>
+
+  <p id="impMsg" class="lbl"></p>
+  <section id="cards" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></section>
+  <nav id="months" class="flex gap-2 overflow-x-auto pb-1"></nav>
+  <section id="stats" class="grid grid-cols-2 md:grid-cols-5 gap-3"></section>
+
+  <div class="grid lg:grid-cols-3 gap-4">
+    <div class="card space-y-3" id="formBox">
+      <h2 class="font-semibold" id="fTitle">Nova transação</h2>
+      <div><label class="lbl">Tipo</label>
+        <select id="fT" class="inp"><option value="in">Entrada</option><option value="out">Saída</option><option value="inv">Aporte (investimento)</option><option value="res">Resgate (investimento)</option></select></div>
+      <div><label class="lbl">Categoria / destino</label><select id="fC" class="inp"></select></div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl">Data</label><input id="fD" type="date" class="inp"></div>
+        <div><label class="lbl">Valor (R$)</label><input id="fV" type="number" step="0.01" min="0" inputmode="decimal" class="inp" placeholder="0,00"></div>
+      </div>
+      <div><label class="lbl">Descrição</label><input id="fDesc" list="sug" class="inp" placeholder="Ex.: Mercado, Dízimo, VALE3">
+        <datalist id="sug"><option>Faculdade<option>Matrícula<option>Dízimo<option>Cabelo<option>Família<option>Gasolina<option>Passagens<option>Bilhete Único<option>Mercado<option>Lanches<option>Marmita<option>Notebook<option>Fatura cartão<option>TAEE11<option>VALE3<option>PETR3<option>ITUB4</datalist></div>
+      <label class="lbl flex items-center gap-2"><input type="checkbox" id="fRep"> Repetir nos meses seguintes até dezembro</label>
+      <p id="msg" class="text-xs neg"></p>
+      <div class="flex gap-2"><button class="btn flex-1" id="bSave">Adicionar</button><button class="btn2" id="bCancel" hidden>Cancelar</button></div>
+    </div>
+    <div class="card lg:col-span-2">
+      <h2 class="font-semibold mb-2" id="tTitle">Lançamentos</h2>
+      <div class="flex gap-2 mb-2 flex-wrap"><input id="qS" class="inp" style="flex:1;min-width:140px" placeholder="Buscar descrição ou categoria"><select id="qT" class="inp" style="width:auto"><option value="">Todos</option><option value="in">Entradas</option><option value="out">Saídas</option><option value="inv">Aportes</option><option value="res">Resgates</option></select></div>
+      <div style="overflow-x:auto"><table><thead><tr><th>Dia</th><th>Descrição</th><th>Tipo</th><th class="num">Valor</th><th class="num">Saldo</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+    </div>
+  </div>
+
+  <div class="grid lg:grid-cols-2 gap-4">
+    <div class="card"><h2 class="font-semibold mb-2">Despesas por categoria</h2><div class="relative h-64"><canvas id="cA"></canvas><p id="noExp" class="lbl absolute inset-0 flex items-center justify-center">Sem despesas neste mês</p></div></div>
+    <div class="card"><h2 class="font-semibold mb-2">Evolução do saldo no ano</h2><div class="relative h-64"><canvas id="cB"></canvas></div></div>
+  </div>
+
+  <details class="card">
+    <summary class="font-semibold cursor-pointer">⚙️ Saldos do ano</summary>
+    <div class="flex gap-2 mt-3"><button class="pill on" id="mS">Início do ano</button><button class="pill" id="mB">Valor atual</button></div>
+    <p class="lbl mt-2" id="mHint"></p>
+    <div id="gS" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-2"><div><label class="lbl">Caixa em 1º de janeiro</label><input class="inp" type="number" step="0.01" data-s="caixa"></div><div><label class="lbl">Tesouro Direto em 1º de janeiro</label><input class="inp" type="number" step="0.01" data-s="tes"></div><div><label class="lbl">Caixinha / Renda Fixa em 1º de janeiro</label><input class="inp" type="number" step="0.01" data-s="cx"></div><div><label class="lbl">Ações em 1º de janeiro</label><input class="inp" type="number" step="0.01" data-s="acoes"></div></div>
+    <div id="gB" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-2" style="display:none">
+      <div><label class="lbl">Saldo em conta (valor atual)</label><input class="inp" type="number" step="0.01" data-b="caixa"></div>
+      <div><label class="lbl">Tesouro Direto (valor atual)</label><input class="inp" type="number" step="0.01" data-b="tes"></div>
+      <div><label class="lbl">Caixinha / Renda Fixa (valor atual)</label><input class="inp" type="number" step="0.01" data-b="cx"></div>
+      <div><label class="lbl">Ações (valor atual)</label><input class="inp" type="number" step="0.01" data-b="acoes"></div>
+    </div>
+    <p class="lbl mt-2">Digite o valor que você tem hoje: ele vale para a posição ao fim do mês selecionado acima, e o painel recalcula o ponto de partida do ano sozinho. Cada mês começa com o saldo final do anterior. Os dados ficam salvos neste navegador.</p>
+    <p class="lbl mt-2"><b>Importar planilha (.xlsx ou .csv):</b> uma linha por lançamento, com as colunas <b>Data, Tipo, Categoria, Descrição, Valor</b>. Tipo: Entrada, Saída, Aporte ou Resgate (se faltar, valor positivo = entrada e negativo = saída). Categorias não reconhecidas são classificadas pela descrição. A importação substitui os lançamentos atuais; os valores atuais acima continuam manuais.</p>
+  </details>
+  <details class="card">
+    <summary class="font-semibold cursor-pointer">Backup dos dados</summary>
+    <p class="lbl mt-3">Gere um backup, guarde o texto onde quiser (notas, e-mail) e cole aqui para restaurar, inclusive em outro aparelho. Restaurar substitui os dados atuais.</p>
+    <textarea id="bkTxt" class="inp mt-2" rows="5" placeholder="O backup aparece aqui. Para restaurar, cole o texto aqui."></textarea>
+    <div class="flex gap-2 mt-2 flex-wrap"><button class="btn" id="bkGen">Gerar e copiar backup</button><button class="btn2" id="bkRes">Restaurar</button><button class="btn2" id="bkXls">Exportar planilha (.xlsx)</button></div>
+    <p class="lbl mt-2" id="bkMsg"></p>
+  </details>
+</div>
+
+<script>
+const $=s=>document.querySelector(s);
+const BRL=v=>(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const MES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const INV=['Tesouro Direto','IPCA+','Ações','Caixinha/Cofrinho'];
+const CATS={in:['Salário/Pagamento','VR/VT','Outras entradas'],out:['Educação','Compromissos','Moradia/Pessoal','Transporte/Veículo','Alimentação','Parcelamentos/Passivos'],inv:INV,res:INV};
+const TIPOS={in:'Entrada',out:'Saída',inv:'Aporte',res:'Resgate'},sg={in:1,res:1,out:-1,inv:-1};
+const PAL=['#6366f1','#f59e0b','#10b981','#ef4444','#06b6d4','#a855f7'];
+const grp=c=>c==='Tesouro Direto'||c==='IPCA+'?'tes':c==='Ações'?'acoes':'cx';
+const KEY='controle-fin-v1';
+let S,edit=null,armed=false,ch={},CUR={};
+
+function fresh(){return{year:new Date().getFullYear(),month:new Date().getMonth(),theme:null,base:{caixa:0,tes:0,cx:0,acoes:0},tx:[]}}
+function seed(){const s=fresh(),y=s.year;let id=1;s.base={caixa:1200,tes:8000,cx:2500,acoes:3000};
+  const add=(m,d,t,c,desc,v)=>s.tx.push({id:id++,t,c,desc,v,d:`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`});
+  for(let m=0;m<=9;m++){const w=(m*7)%5*20;
+    add(m,5,'in','Salário/Pagamento','Salário',3800);add(m,5,'in','VR/VT','VR/VT',650);
+    add(m,6,'out','Compromissos','Dízimo',380);add(m,8,'out','Educação','Faculdade',520);
+    add(m,10,'out','Parcelamentos/Passivos','Notebook (parcela)',290);add(m,12,'out','Alimentação','Mercado',420+w);
+    add(m,15,'out','Transporte/Veículo','Gasolina',180+w/2);add(m,18,'out','Alimentação','Lanches / Marmita',160+w);
+    add(m,20,'out','Moradia/Pessoal','Cabelo / Família',130);add(m,22,'out','Parcelamentos/Passivos','Fatura cartão',350+w*2);
+    add(m,25,'inv','Tesouro Direto','Aporte Tesouro',400);add(m,26,'inv','Ações','Aporte VALE3 / ITUB4',250);add(m,27,'inv','Caixinha/Cofrinho','Caixinha Nubank',200);}
+  add(2,28,'res','Caixinha/Cofrinho','Resgate caixinha',500);return s}
+function load(){try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+function calc(){let cash=S.base.caixa;const g={tes:S.base.tes,cx:S.base.cx,acoes:S.base.acoes};
+  return Array.from({length:12},(_,i)=>{const tx=S.tx.filter(x=>+x.d.slice(5,7)-1===i),s={in:0,out:0,inv:0,res:0};
+    tx.forEach(x=>{s[x.t]+=x.v;const k=grp(x.c);if(x.t==='inv')g[k]+=x.v;if(x.t==='res')g[k]-=x.v});
+    const ini=cash;cash=ini+s.in+s.res-s.out-s.inv;return{...s,ini,fin:cash,tx,g:{...g}}})}
+
+function render(){
+  const M=calc(),m=M[S.month],g=m.g,tot=m.fin+g.tes+g.cx+g.acoes;
+  $('#sub').textContent=`${S.year} · posição ao fim de ${MES[S.month]}`;
+  const C=[['Caixa Geral',tot,`Saldo em conta ${BRL(m.fin)} + investimentos ${BRL(g.tes+g.cx+g.acoes)}`,tot<0?'neg':''],['Tesouro Direto',g.tes,'Inclui IPCA+',''],['Caixinha Nubank / Renda Fixa',g.cx,'Cofrinhos e caixinhas',''],['Total Geral do Patrimônio',tot,`Inclui ${BRL(g.acoes)} em ações`,'']];
+  $('#cards').innerHTML=C.map((c,i)=>`<div class="card" ${i===3?'style="border-color:var(--accent)"':''}><div class="lbl">${c[0]}</div><div class="big ${c[3]}">${BRL(c[1])}</div><div class="lbl mt-1">${c[2]}</div></div>`).join('');
+  $('#months').innerHTML=MES.map((n,i)=>`<button class="pill ${i===S.month?'on':''}" data-m="${i}">${n.slice(0,3)}</button>`).join('');
+  const T=[['Saldo inicial',m.ini,''],['Entradas',m.in+m.res,'pos'],['Saídas',m.out,'neg'],['Aportes',m.inv,''],['Saldo final',m.fin,m.fin<0?'neg':'']];
+  $('#stats').innerHTML=T.map(t=>`<div class="card" style="padding:12px"><div class="lbl">${t[0]}</div><div class="font-bold mt-1 ${t[2]}">${BRL(t[1])}</div></div>`).join('');
+  $('#tTitle').textContent=`Lançamentos de ${MES[S.month]}`;
+  let run=m.ini;const q=norm($('#qS').value),qt=$('#qT').value,show=x=>(!qt||x.t===qt)&&(!q||norm(x.desc+' '+x.c).includes(q));
+  const rows=[...m.tx].sort((a,b)=>a.d.localeCompare(b.d)||a.id-b.id).map(x=>{run+=sg[x.t]*x.v;const p=sg[x.t]>0;if(!show(x))return '';
+    return `<tr><td>${x.d.slice(8)}</td><td>${esc(x.desc||x.c)}<div class="lbl">${esc(x.c)}</div></td><td><span class="tag">${TIPOS[x.t]}</span></td><td class="num ${p?'pos':'neg'}">${p?'+':'−'}${BRL(x.v)}</td><td class="num ${run<0?'neg':''}">${BRL(run)}</td><td class="num"><button data-e="${x.id}" title="Editar">✏️</button> <button data-d="${x.id}" title="Excluir">🗑️</button></td></tr>`});
+  $('#rows').innerHTML=`<tr><td colspan="4" class="lbl">Saldo inicial do mês</td><td class="num">${BRL(m.ini)}</td><td></td></tr>`+(rows.join('')||`<tr><td colspan="6" class="lbl">Nenhum lançamento neste mês.</td></tr>`);
+  CUR={caixa:m.fin,tes:g.tes,cx:g.cx,acoes:g.acoes};document.querySelectorAll('[data-b]').forEach(i=>{if(document.activeElement!==i)i.value=CUR[i.dataset.b].toFixed(2)});document.querySelectorAll('[data-s]').forEach(i=>{if(document.activeElement!==i)i.value=S.base[i.dataset.s].toFixed(2)});
+  const dEl=$('#fD'),mm=String(S.month+1).padStart(2,'0');dEl.min=`${S.year}-01-01`;dEl.max=`${S.year}-12-31`;
+  if(!dEl.value||dEl.value<dEl.min||dEl.value>dEl.max)dEl.value=defDate();
+  charts(M,m);extra(M,m);
+}
+function defDate(){const n=new Date(),mm=String(S.month+1).padStart(2,'0');
+  return n.getFullYear()===S.year&&n.getMonth()===S.month?`${S.year}-${mm}-${String(n.getDate()).padStart(2,'0')}`:`${S.year}-${mm}-01`}
+
+function charts(M,m){
+  if(typeof Chart==='undefined')return;
+  const cs=getComputedStyle(document.documentElement),v=n=>cs.getPropertyValue(n).trim();
+  Chart.defaults.color=v('--muted');Chart.defaults.animation=false;
+  ['a','b'].forEach(k=>ch[k]&&ch[k].destroy());
+  const cat=CATS.out.map(c=>m.tx.filter(x=>x.t==='out'&&x.c===c).reduce((a,x)=>a+x.v,0));
+  $('#noExp').style.display=cat.some(x=>x>0)?'none':'flex';
+  ch.a=new Chart($('#cA'),{type:'doughnut',data:{labels:CATS.out,datasets:[{data:cat,backgroundColor:PAL,borderColor:v('--surface'),borderWidth:2}]},
+    options:{maintainAspectRatio:false,cutout:'60%',plugins:{legend:{position:'bottom',labels:{boxWidth:10}},tooltip:{callbacks:{label:c=>` ${c.label}: ${BRL(c.parsed)}`}}}}});
+  ch.b=new Chart($('#cB'),{data:{labels:MES.map(x=>x.slice(0,3)),datasets:[
+    {type:'line',label:'Saldo final',data:M.map(x=>x.fin),borderColor:v('--accent'),backgroundColor:v('--accent'),tension:.3,order:0},
+    {type:'bar',label:'Entradas',data:M.map(x=>x.in+x.res),backgroundColor:v('--pos'),order:1},
+    {type:'bar',label:'Saídas',data:M.map(x=>x.out),backgroundColor:v('--neg'),order:1}]},
+    options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom',labels:{boxWidth:10}},tooltip:{callbacks:{label:c=>` ${c.dataset.label}: ${BRL(c.parsed.y)}`}}},
+      scales:{y:{grid:{color:v('--border')},ticks:{callback:x=>'R$ '+(x/1000).toFixed(0)+'k'}},x:{grid:{display:false}}}}});
+}
+
+function fillCats(){$('#fC').innerHTML=CATS[$('#fT').value].map(c=>`<option>${c}</option>`).join('')}
+function resetForm(){edit=null;$('#fV').value='';$('#fDesc').value='';$('#msg').textContent='';$('#fD').value=defDate();
+  $('#bSave').textContent='Adicionar';$('#bCancel').hidden=true;$('#fTitle').textContent='Nova transação'}
+
+$('#fT').onchange=fillCats;
+$('#bCancel').onclick=resetForm;
+$('#bSave').onclick=()=>{
+  const v=Math.round(parseFloat($('#fV').value)*100)/100,d=$('#fD').value;
+  if(!(v>0))return $('#msg').textContent='Informe um valor maior que zero.';
+  if(!d||d<$('#fD').min||d>$('#fD').max)return $('#msg').textContent='Escolha uma data dentro de '+S.year+'.';
+  const o={id:edit||Date.now(),t:$('#fT').value,c:$('#fC').value,d,desc:$('#fDesc').value.trim(),v};
+  S.tx=edit?S.tx.map(x=>x.id===edit?o:x):[...S.tx,o];S.month=+d.slice(5,7)-1;
+  if(!edit&&$('#fRep').checked){const mo=+d.slice(5,7),dy=+d.slice(8);for(let k=mo+1;k<=12;k++)S.tx.push({...o,id:o.id+k,d:`${S.year}-${p2(k)}-${p2(Math.min(dy,new Date(S.year,k,0).getDate()))}`})}
+  $('#fRep').checked=false;
+  save();resetForm();render();
+};
+$('#months').onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;S.month=+b.dataset.m;save();resetForm();render()};
+$('#rows').onclick=e=>{
+  const d=e.target.closest('[data-d]'),b=e.target.closest('[data-e]');
+  if(d){S.tx=S.tx.filter(x=>x.id!=d.dataset.d);if(edit==d.dataset.d)resetForm();save();render()}
+  if(b){const x=S.tx.find(z=>z.id==b.dataset.e);edit=x.id;$('#fT').value=x.t;fillCats();$('#fC').value=x.c;$('#fD').value=x.d;$('#fDesc').value=x.desc;$('#fV').value=x.v;
+    $('#bSave').textContent='Atualizar';$('#bCancel').hidden=false;$('#fTitle').textContent='Editar transação';$('#formBox').scrollIntoView({behavior:'smooth',block:'nearest'})}
+};
+document.querySelectorAll('[data-b]').forEach(i=>i.onchange=()=>{const k=i.dataset.b,v=parseFloat(i.value);if(!isFinite(v))return;S.base[k]=Math.round((S.base[k]+v-CUR[k])*100)/100;save();render()});
+document.querySelectorAll('[data-s]').forEach(i=>i.onchange=()=>{const v=parseFloat(i.value);if(!isFinite(v))return;S.base[i.dataset.s]=Math.round(v*100)/100;save();render()});
+$('#bTheme').onclick=()=>{const dark=document.documentElement.dataset.theme?document.documentElement.dataset.theme==='dark':matchMedia('(prefers-color-scheme:dark)').matches;
+  S.theme=dark?'light':'dark';document.documentElement.dataset.theme=S.theme;save();render()};
+$('#bEx').onclick=()=>{const t=S.theme;S=seed();S.theme=t;save();resetForm();render()};
+$('#bClr').onclick=()=>{const b=$('#bClr');
+  if(!armed){armed=true;b.textContent='Confirmar?';setTimeout(()=>{armed=false;b.textContent='Zerar'},3000);return}
+  armed=false;b.textContent='Zerar';const t=S.theme;S=fresh();S.theme=t;save();resetForm();render()};
+
+const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const pick=(r,names)=>{for(const k in r)if(names.includes(norm(k)))return r[k];return ''};
+const p2=n=>String(n).padStart(2,'0');
+function toISO(v){let y,m,d,x;
+  if(v instanceof Date){x=new Date(v.getTime()+432e5);y=x.getFullYear();m=x.getMonth()+1;d=x.getDate()}
+  else if(typeof v==='number'){x=new Date(Math.round((v-25569)*864e5));y=x.getUTCFullYear();m=x.getUTCMonth()+1;d=x.getUTCDate()}
+  else{const s=String(v).trim();let a=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if(a){y=+a[1];m=+a[2];d=+a[3]}else if(a=s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/)){d=+a[1];m=+a[2];y=a[3]?(+a[3]<100?2000+ +a[3]:+a[3]):S.year}else return null}
+  return m>=1&&m<=12&&d>=1&&d<=31?`${y}-${p2(m)}-${p2(d)}`:null}
+function num(v){if(typeof v==='number')return v;let s=String(v).replace(/[^\d,.-]/g,'');if(!s)return NaN;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');return parseFloat(s)}
+function mapCat(t,c,desc){const L=CATS[t],n=norm(c),hit=L.find(x=>norm(x)===n);if(hit)return hit;const s=norm(c+' '+desc);
+  const K={out:[['Educação',/faculd|matric|curso|escola/],['Compromissos',/dizimo|oferta/],['Transporte/Veículo',/gasol|bilhete|passag|carro|uber|onibus|combust/],['Alimentação',/mercado|lanche|marmita|pizza|pastei|restaur|comida/],['Parcelamentos/Passivos',/notebook|fatura|cartao|parcela/]],
+    in:[['VR/VT',/\bvr\b|\bvt\b|vale/],['Salário/Pagamento',/pagam|salar|rescis|recis/]],
+    inv:[['Tesouro Direto',/tesouro|ipca|selic|pre\s?\d|prefix/],['Caixinha/Cofrinho',/caixinha|cofrinho/],['Ações',/acao|acoes|[a-z]{4}\d{1,2}\b/]]};
+  const f=(K[t==='res'?'inv':t]||[]).find(k=>k[1].test(s));
+  return f?f[0]:{out:'Moradia/Pessoal',in:'Outras entradas'}[t]||'Caixinha/Cofrinho'}
+$('#bImp').onclick=()=>$('#fFile').click();
+$('#fFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const msg=$('#impMsg');
+  try{if(typeof XLSX==='undefined')throw new Error('lib');
+    const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true});
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+    const list=[];
+    rows.forEach((r,i)=>{const d=toISO(pick(r,['data','date','dia'])),v=num(pick(r,['valor','value','quantia']));
+      if(!d||!isFinite(v)||v===0)return;
+      const tn=norm(pick(r,['tipo','type'])),desc=String(pick(r,['descricao','historico','description'])).trim(),c0=String(pick(r,['categoria','category']));
+      const t=tn.startsWith('ent')?'in':/^(sai|des)/.test(tn)?'out':/^(apo|inv)/.test(tn)?'inv':tn.startsWith('res')?'res':v>0?'in':'out';
+      list.push({id:Date.now()+i,t,d,desc,v:Math.abs(Math.round(v*100)/100),c:mapCat(t,c0,desc)})});
+    if(!list.length){msg.textContent='Nenhum lançamento válido encontrado. Confira as colunas Data, Tipo, Categoria, Descrição e Valor.';return}
+    const cnt={};list.forEach(x=>cnt[x.d.slice(0,4)]=(cnt[x.d.slice(0,4)]||0)+1);
+    const Y=+Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0],keep=list.filter(x=>+x.d.slice(0,4)===Y);
+    S.year=Y;S.tx=keep;S.month=Y===new Date().getFullYear()?new Date().getMonth():Math.max(...keep.map(x=>+x.d.slice(5,7)-1));save();resetForm();render();
+    msg.textContent=`✅ ${keep.length} lançamentos importados de ${Y}`+(list.length>keep.length?` (${list.length-keep.length} de outros anos ignorados)`:'')+'. Ajuste os valores atuais no rodapé.';
+  }catch(err){msg.textContent='Não consegui ler esse arquivo. Use .xlsx ou .csv com uma linha por lançamento.'}};
+function setMode(m){$('#gS').style.display=m==='s'?'':'none';$('#gB').style.display=m==='b'?'':'none';$('#mS').classList.toggle('on',m==='s');$('#mB').classList.toggle('on',m==='b');
+  $('#mHint').textContent=m==='s'?'Ponto de partida de janeiro. Cada mês seguinte começa com o saldo final do anterior.':'Informe o que você tem hoje: vale para o fim do mês selecionado e o painel recalcula o ponto de partida do ano. É o mesmo número visto de outro lado, então preencha só um dos dois.';render()}
+$('#mS').onclick=()=>setMode('s');
+$('#bkGen').onclick=async()=>{const t=JSON.stringify({app:'controle-fin',v:1,data:S}),a=$('#bkTxt');a.value=t;a.focus();a.select();
+  let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){try{ok=document.execCommand('copy')}catch(e2){}}
+  $('#bkMsg').textContent=ok?'✅ Backup copiado. Cole em um lugar seguro.':'Backup gerado acima. Selecione o texto e copie (Ctrl+C, ou segure o dedo no celular).'};
+let bkArm=false;
+$('#bkRes').onclick=()=>{const m=$('#bkMsg'),b=$('#bkRes');let o;
+  try{o=JSON.parse($('#bkTxt').value.trim());o=o.data||o;
+    if(!o||!Array.isArray(o.tx)||!o.base||typeof o.year!=='number')throw 0;
+    const tx=o.tx.filter(x=>x&&TIPOS[x.t]&&/^\d{4}-\d{2}-\d{2}$/.test(x.d)&&isFinite(x.v)).map((x,i)=>({id:x.id||Date.now()+i,t:x.t,c:String(x.c||''),d:x.d,desc:String(x.desc||''),v:+x.v}));
+    if(!bkArm){bkArm=true;b.textContent='Confirmar substituição?';m.textContent=`Encontrei ${tx.length} lançamentos. Clique de novo para substituir os dados atuais.`;setTimeout(()=>{bkArm=false;b.textContent='Restaurar'},5000);return}
+    bkArm=false;b.textContent='Restaurar';const bs=o.base;
+    S={year:o.year,month:Math.min(11,Math.max(0,+o.month||0)),theme:S.theme,meta:o.meta||{},base:{caixa:+bs.caixa||0,tes:+bs.tes||0,cx:+bs.cx||0,acoes:+bs.acoes||0},tx};
+    save();resetForm();render();m.textContent=`✅ ${tx.length} lançamentos restaurados.`;
+  }catch(e){m.textContent='Esse texto não parece um backup válido. Cole o texto completo gerado por "Gerar e copiar backup".'}};$('#mB').onclick=()=>setMode('b');
+$('#cB').closest('.grid').insertAdjacentHTML('afterend','<div class="card" id="ana"></div><div class="grid lg:grid-cols-2 gap-4"><div class="card" id="bud"></div><div class="card" id="ann"></div></div>');
+$('#qS').oninput=render;$('#qT').onchange=render;
+function analise(M,m){
+  const now=new Date(),cur=S.year===now.getFullYear()?now.getMonth():12,done=M.slice(0,cur).filter(x=>x.tx.length),g=m.g,box=$('#ana'),L=[];
+  const add=(k,t,x)=>L.push({k,t,x});
+  if(!done.length){box.innerHTML='<h2 class="font-semibold mb-1">Análise financeira</h2><p class="lbl">Lance pelo menos um mês fechado para ver sua análise.</p>';return}
+  const av=a=>a.reduce((s,x)=>s+x,0)/a.length,core=x=>x.tx.filter(t=>t.t==='in'&&(t.c==='Salário/Pagamento'||t.c==='VR/VT')).reduce((s,t)=>s+t.v,0);
+  const inc=av(done.map(core)),exp=av(done.map(x=>x.out)),sur=inc-exp,pct=inc?sur/inc*100:0,n=done.length;
+  add(pct>=20?'ok':pct>=10?'info':'warn','Sobra regular',`Em ${n} meses fechados, sua renda fixa (salário + VR/VT) foi de ${BRL(inc)} por mês e as despesas de ${BRL(exp)}. Sobra regular de ${BRL(sur)} por mês (${pct.toFixed(0)}% da renda). A meta usual é de 10% a 20%.`);
+  const liq=m.fin+g.cx,mes=exp?liq/exp:0;
+  add(mes>=6?'ok':mes>=3?'info':'warn','Reserva de emergência',`Saldo em conta + caixinha somam ${BRL(liq)}, o equivalente a ${mes.toFixed(1)} meses de despesas. O ideal fica entre 3 e 6 meses.`);
+  if(m.fin<exp*0.3)add('warn','Saldo em conta baixo',`O saldo em conta (${BRL(m.fin)}) está abaixo de 30% de um mês de despesas. Um imprevisto no cartão pode deixar o mês no vermelho.`);
+  const ap=done.reduce((s,x)=>s+x.inv-x.res,0),reg=Math.max(0,sur)*n;
+  if(ap>0&&ap>reg*1.3)add('info','De onde vêm seus aportes',`Dos ${BRL(ap)} investidos (líquido de resgates) nos meses fechados, cerca de ${Math.round((1-reg/ap)*100)}% vieram de entradas extras (férias, rescisão, devolvidos) e não da sobra regular.`);
+  const cs=CATS.out.map(c=>[c,done.reduce((s,x)=>s+x.tx.filter(t=>t.t==='out'&&t.c===c).reduce((a,t)=>a+t.v,0),0)]).sort((a,b)=>b[1]-a[1]),tt=cs.reduce((s,x)=>s+x[1],0);
+  if(tt)add('info','Para onde vai o dinheiro',`${cs[0][0]} é a maior categoria (${(cs[0][1]/tt*100).toFixed(0)}% das saídas, ${BRL(cs[0][1]/n)} por mês), seguida de ${cs[1][0]} (${(cs[1][1]/tt*100).toFixed(0)}%).`);
+  if(exp){const d=(m.out/exp-1)*100,cm=S.year===now.getFullYear()&&S.month===now.getMonth();
+    add(d>15&&!cm?'warn':'info',`Gastos de ${MES[S.month]}`,`${BRL(m.out)} contra a média de ${BRL(exp)} (${d>=0?'+':''}${d.toFixed(0)}%).`+(cm?' O mês ainda está em andamento: lance dízimo, mercado e fatura antes de concluir.':''))}
+  const P=[['Tesouro Direto',g.tes],['Caixinha / Renda Fixa',g.cx],['Ações',g.acoes],['Saldo em conta',m.fin]],tot=P.reduce((s,x)=>s+Math.max(0,x[1]),0),top=P.slice().sort((a,b)=>b[1]-a[1])[0];
+  if(tot&&top[1]/tot>0.6)add('warn','Patrimônio concentrado',`${(top[1]/tot*100).toFixed(0)}% do patrimônio está em ${top[0]}. Considere diversificar.`);
+  else if(tot)add('ok','Distribuição do patrimônio',P.map(x=>`${x[0]} ${(Math.max(0,x[1])/tot*100).toFixed(0)}%`).join(' · ')+'.');
+  const over=CATS.out.filter(c=>(+(S.meta||{})[c]||0)&&m.tx.filter(t=>t.t==='out'&&t.c===c).reduce((a,t)=>a+t.v,0)>S.meta[c]);
+  if(over.length)add('warn','Orçamento estourado',`Acima do limite em ${MES[S.month]}: ${over.join(', ')}.`);
+  const C={ok:'var(--pos)',info:'var(--accent)',warn:'var(--neg)'},I={ok:'✅',info:'ℹ️',warn:'⚠️'};
+  box.innerHTML='<h2 class="font-semibold mb-1">Análise financeira</h2><p class="lbl mb-3">Calculada com os meses já fechados do ano. É uma leitura automática dos seus números, não uma recomendação de investimento.</p>'+L.map(i=>`<div style="border-left:4px solid ${C[i.k]};background:var(--surface2);border-radius:8px;padding:8px 12px;margin-bottom:8px"><div class="text-sm font-semibold">${I[i.k]} ${i.t}</div><div class="text-sm" style="color:var(--muted)">${i.x}</div></div>`).join('')}
+function extra(M,m){analise(M,m);
+  const sp=c=>m.tx.filter(x=>x.t==='out'&&x.c===c).reduce((a,x)=>a+x.v,0),mt=S.meta||{};
+  $('#bud').innerHTML=`<h2 class="font-semibold mb-1">Orçamento de ${MES[S.month]}</h2><p class="lbl mb-2">Defina um limite mensal por categoria e acompanhe o gasto.</p>`+CATS.out.map(c=>{const l=+mt[c]||0,s=sp(c),o=l&&s>l;
+    return `<div class="mb-3"><div class="flex justify-between gap-2 text-sm"><span>${c}</span><span class="${o?'neg':''}">${BRL(s)}${l?' / '+BRL(l):''}</span></div><div style="height:8px;border-radius:99px;background:var(--surface2);margin:4px 0"><div style="height:8px;border-radius:99px;width:${l?Math.min(100,s/l*100):0}%;background:${o?'var(--neg)':'var(--accent)'}"></div></div><input class="inp" type="number" min="0" step="0.01" placeholder="Limite mensal (R$)" value="${l||''}" data-meta="${c}"></div>`}).join('');
+  document.querySelectorAll('[data-meta]').forEach(i=>i.onchange=()=>{S.meta=S.meta||{};S.meta[i.dataset.meta]=Math.max(0,parseFloat(i.value)||0);save();render()});
+  const T=M.reduce((a,x)=>({e:a.e+x.in+x.res,s:a.s+x.out,i:a.i+x.inv}),{e:0,s:0,i:0});
+  $('#ann').innerHTML=`<h2 class="font-semibold mb-2">Resumo do ano</h2><div style="overflow-x:auto"><table><thead><tr><th>Mês</th><th class="num">Entradas</th><th class="num">Saídas</th><th class="num">Aportes</th><th class="num">Saldo final</th></tr></thead><tbody>`+M.map((x,i)=>`<tr ${i===S.month?'style="background:var(--surface2)"':''}><td>${MES[i].slice(0,3)}</td><td class="num pos">${BRL(x.in+x.res)}</td><td class="num neg">${BRL(x.out)}</td><td class="num">${BRL(x.inv)}</td><td class="num ${x.fin<0?'neg':''}">${BRL(x.fin)}</td></tr>`).join('')+`<tr style="font-weight:700"><td>Total</td><td class="num pos">${BRL(T.e)}</td><td class="num neg">${BRL(T.s)}</td><td class="num">${BRL(T.i)}</td><td class="num">${BRL(M[11].fin)}</td></tr></tbody></table></div>`;
+}
+$('#bkXls').onclick=()=>{try{const rows=[...S.tx].sort((a,b)=>a.d.localeCompare(b.d)).map(x=>({Data:x.d.split('-').reverse().join('/'),Tipo:TIPOS[x.t],Categoria:x.c,'Descrição':x.desc,Valor:x.v})),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Lançamentos');XLSX.writeFile(wb,`controle-financeiro-${S.year}.xlsx`);$('#bkMsg').textContent='Planilha exportada. Dá para importá-la de volta pelo botão Importar.'}catch(e){$('#bkMsg').textContent='Não foi possível exportar neste navegador.'}};
+S=load()||seed();
+if(S.theme)document.documentElement.dataset.theme=S.theme;
+fillCats();setMode('s');
+</script>
+<script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));</script>
+<script>
+(function(){const hide=()=>{const b=document.getElementById('errBar');if(b)b.style.display='none'};
+const L=(u,done)=>{const x=u.shift();if(!x)return;const s=document.createElement('script');s.src=x;s.onload=done;s.onerror=()=>L(u,done);document.head.appendChild(s)};
+addEventListener('load',()=>{
+if(typeof Chart==='undefined')L(['vendor/chart.umd.js','https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js'],()=>{hide();render()});
+if(typeof XLSX==='undefined')L(['vendor/xlsx.full.min.js','https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'],hide)})})();
+</script>
+</body>
+</html>
