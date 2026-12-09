@@ -90,6 +90,16 @@ td{padding:8px 6px;border-top:1px solid var(--border);vertical-align:top}.num{te
     <p class="lbl mt-2">Digite o valor que você tem hoje: ele vale para a posição ao fim do mês selecionado acima, e o painel recalcula o ponto de partida do ano sozinho. Cada mês começa com o saldo final do anterior. Os dados ficam salvos neste navegador.</p>
     <p class="lbl mt-2"><b>Importar planilha (.xlsx ou .csv):</b> uma linha por lançamento, com as colunas <b>Data, Tipo, Categoria, Descrição, Valor</b>. Tipo: Entrada, Saída, Aporte ou Resgate (se faltar, valor positivo = entrada e negativo = saída). Categorias não reconhecidas são classificadas pela descrição. A importação substitui os lançamentos atuais; os valores atuais acima continuam manuais.</p>
   </details>
+  <details class="card" id="ofBox">
+    <summary class="font-semibold cursor-pointer">🏦 Conectar banco (Open Finance)</summary>
+    <p class="lbl mt-3">Importa as transações do seu banco pelo Open Finance (via Meu Pluggy). Só entram lançamentos do ano selecionado, e o que já foi importado não se repete. A senha fica guardada só neste aparelho e não vai no backup.</p>
+    <div class="grid sm:grid-cols-2 gap-3 mt-2">
+      <div><label class="lbl" for="ofUrl">Endereço da função de sincronização</label><input id="ofUrl" class="inp" placeholder="/api/pluggy-sync" autocomplete="off"></div>
+      <div><label class="lbl" for="ofTok">Senha de sincronização</label><input id="ofTok" class="inp" type="password" autocomplete="off"></div>
+    </div>
+    <div class="flex gap-2 mt-2 flex-wrap"><button class="btn" id="ofSync">Sincronizar banco</button><button class="btn2" id="ofDel">Remover lançamentos do banco</button></div>
+    <p class="lbl mt-2" id="ofMsg" aria-live="polite"></p>
+  </details>
   <details class="card">
     <summary class="font-semibold cursor-pointer">Backup dos dados</summary>
     <p class="lbl mt-3">Gere um backup, guarde o texto onde quiser (notas, e-mail) e cole aqui para restaurar, inclusive em outro aparelho. Restaurar substitui os dados atuais.</p>
@@ -180,7 +190,7 @@ $('#bSave').onclick=()=>{
   if(!(v>0))return $('#msg').textContent='Informe um valor maior que zero.';
   if(!d||d<$('#fD').min||d>$('#fD').max)return $('#msg').textContent='Escolha uma data dentro de '+S.year+'.';
   const o={id:edit||Date.now(),t:$('#fT').value,c:$('#fC').value,d,desc:$('#fDesc').value.trim(),v};
-  S.tx=edit?S.tx.map(x=>x.id===edit?o:x):[...S.tx,o];S.month=+d.slice(5,7)-1;
+  S.tx=edit?S.tx.map(x=>x.id===edit?(x.of?{...o,of:x.of,ofk:x.ofk}:o):x):[...S.tx,o];S.month=+d.slice(5,7)-1;
   if(!edit&&$('#fRep').checked){const mo=+d.slice(5,7),dy=+d.slice(8);for(let k=mo+1;k<=12;k++)S.tx.push({...o,id:o.id+k,d:`${S.year}-${p2(k)}-${p2(Math.min(dy,new Date(S.year,k,0).getDate()))}`})}
   $('#fRep').checked=false;
   save();resetForm();render();
@@ -188,7 +198,7 @@ $('#bSave').onclick=()=>{
 $('#months').onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;S.month=+b.dataset.m;save();resetForm();render()};
 $('#rows').onclick=e=>{
   const d=e.target.closest('[data-d]'),b=e.target.closest('[data-e]');
-  if(d){S.tx=S.tx.filter(x=>x.id!=d.dataset.d);if(edit==d.dataset.d)resetForm();save();render()}
+  if(d){const z=S.tx.find(x=>x.id==d.dataset.d);if(z&&z.of)ofIgnore(z.of);S.tx=S.tx.filter(x=>x.id!=d.dataset.d);if(edit==d.dataset.d)resetForm();save();render()}
   if(b){const x=S.tx.find(z=>z.id==b.dataset.e);edit=x.id;$('#fT').value=x.t;fillCats();$('#fC').value=x.c;$('#fD').value=x.d;$('#fDesc').value=x.desc;$('#fV').value=x.v;
     $('#bSave').textContent='Atualizar';$('#bCancel').hidden=false;$('#fTitle').textContent='Editar transação';$('#formBox').scrollIntoView({behavior:'smooth',block:'nearest'})}
 };
@@ -244,7 +254,7 @@ let bkArm=false;
 $('#bkRes').onclick=()=>{const m=$('#bkMsg'),b=$('#bkRes');let o;
   try{o=JSON.parse($('#bkTxt').value.trim());o=o.data||o;
     if(!o||!Array.isArray(o.tx)||!o.base||typeof o.year!=='number')throw 0;
-    const tx=o.tx.filter(x=>x&&TIPOS[x.t]&&/^\d{4}-\d{2}-\d{2}$/.test(x.d)&&isFinite(x.v)).map((x,i)=>({id:x.id||Date.now()+i,t:x.t,c:String(x.c||''),d:x.d,desc:String(x.desc||''),v:+x.v}));
+    const tx=o.tx.filter(x=>x&&TIPOS[x.t]&&/^\d{4}-\d{2}-\d{2}$/.test(x.d)&&isFinite(x.v)).map((x,i)=>({id:x.id||Date.now()+i,t:x.t,c:String(x.c||''),d:x.d,desc:String(x.desc||''),v:+x.v,...(x.of?{of:String(x.of),ofk:String(x.ofk||'')}:{})}));
     if(!bkArm){bkArm=true;b.textContent='Confirmar substituição?';m.textContent=`Encontrei ${tx.length} lançamentos. Clique de novo para substituir os dados atuais.`;setTimeout(()=>{bkArm=false;b.textContent='Restaurar'},5000);return}
     bkArm=false;b.textContent='Restaurar';const bs=o.base;
     S={year:o.year,month:Math.min(11,Math.max(0,+o.month||0)),theme:S.theme,meta:o.meta||{},base:{caixa:+bs.caixa||0,tes:+bs.tes||0,cx:+bs.cx||0,acoes:+bs.acoes||0},tx};
@@ -284,6 +294,50 @@ function extra(M,m){analise(M,m);
   $('#ann').innerHTML=`<h2 class="font-semibold mb-2">Resumo do ano</h2><div style="overflow-x:auto"><table><thead><tr><th>Mês</th><th class="num">Entradas</th><th class="num">Saídas</th><th class="num">Aportes</th><th class="num">Saldo final</th></tr></thead><tbody>`+M.map((x,i)=>`<tr ${i===S.month?'style="background:var(--surface2)"':''}><td>${MES[i].slice(0,3)}</td><td class="num pos">${BRL(x.in+x.res)}</td><td class="num neg">${BRL(x.out)}</td><td class="num">${BRL(x.inv)}</td><td class="num ${x.fin<0?'neg':''}">${BRL(x.fin)}</td></tr>`).join('')+`<tr style="font-weight:700"><td>Total</td><td class="num pos">${BRL(T.e)}</td><td class="num neg">${BRL(T.s)}</td><td class="num">${BRL(T.i)}</td><td class="num">${BRL(M[11].fin)}</td></tr></tbody></table></div>`;
 }
 $('#bkXls').onclick=()=>{try{const rows=[...S.tx].sort((a,b)=>a.d.localeCompare(b.d)).map(x=>({Data:x.d.split('-').reverse().join('/'),Tipo:TIPOS[x.t],Categoria:x.c,'Descrição':x.desc,Valor:x.v})),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Lançamentos');XLSX.writeFile(wb,`controle-financeiro-${S.year}.xlsx`);$('#bkMsg').textContent='Planilha exportada. Dá para importá-la de volta pelo botão Importar.'}catch(e){$('#bkMsg').textContent='Não foi possível exportar neste navegador.'}};
+// ---- Open Finance (Meu Pluggy) ----
+const OFK='controle-fin-banco';
+const ofCfg=()=>{try{return JSON.parse(localStorage.getItem(OFK))||{}}catch(e){return{}}};
+const ofPut=c=>{try{localStorage.setItem(OFK,JSON.stringify(c))}catch(e){}};
+const ofSave=()=>ofPut({...ofCfg(),url:$('#ofUrl').value.trim(),tok:$('#ofTok').value});
+// Lançamentos do banco que você excluiu não voltam na próxima sincronização.
+const ofIgnore=id=>{const c=ofCfg();c.ign=[...new Set([...(c.ign||[]),id])].slice(-5000);ofPut(c)};
+function ofMap(t){const c=norm(t.category),d=norm(t.description),k=c+' '+d;
+  if(/same (person|ownership)|credit card payment|pagamento de fatura|pagamento fatura/.test(k))return null;
+  if(/invest|savings|fixed income|renda fixa|tesouro|caixinha|cofrinho|cdb|stocks|acoes/.test(k)){
+    const cat=/tesouro/.test(k)?'Tesouro Direto':/acoes|stocks/.test(k)?'Ações':'Caixinha/Cofrinho';return{t:t.flow==='out'?'inv':'res',c:cat}}
+  if(t.flow==='in')return{t:'in',c:/salar|payroll|wage|provent|folha/.test(k)?'Salário/Pagamento':/meal|food voucher|benefit|vale|\bvr\b|\bvt\b/.test(k)?'VR/VT':'Outras entradas'};
+  const m=[[/educa|school|universit|course|curso|faculdade|escola|livr|book/,'Educação'],
+    [/food|grocer|supermarket|restaurant|eating|deliver|bakery|mercado|padaria|lanch|ifood|aliment/,'Alimentação'],
+    [/transport|gas station|fuel|taxi|ride|parking|toll|vehicle|automotive|uber|99|posto|combust|estacion|pedagio/,'Transporte/Veículo'],
+    [/loan|installment|financ|interest|tax|fee|juros|tarifa|emprest|parcela|iof/,'Parcelamentos/Passivos'],
+    [/donation|church|charity|dizimo|oferta|igreja|subscription|assinatura/,'Compromissos']];
+  for(const[r,cat]of m)if(r.test(k))return{t:'out',c:cat};
+  return{t:'out',c:'Moradia/Pessoal'}}
+async function ofSync(){const msg=$('#ofMsg'),url=$('#ofUrl').value.trim()||'/api/pluggy-sync',tok=$('#ofTok').value;
+  if(!tok){msg.textContent='Informe a senha de sincronização.';return}
+  ofSave();msg.textContent='Buscando transações no banco...';$('#ofSync').disabled=true;
+  try{const q=`${url}${url.includes('?')?'&':'?'}from=${S.year}-01-01&to=${S.year}-12-31`;
+    const r=await fetch(q,{headers:{Authorization:'Bearer '+tok},cache:'no-store'});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('erro '+r.status));
+    const ids=new Set([...S.tx.filter(x=>x.of).map(x=>x.of),...(ofCfg().ign||[])]),fps=new Set(S.tx.filter(x=>x.ofk).map(x=>x.ofk));
+    let add=0,skip=0;
+    for(const t of j.transactions||[]){
+      if(!t.date||!t.date.startsWith(String(S.year))||!(t.amount>0)){skip++;continue}
+      if(t.accountType!=='CREDIT'&&norm(t.status)==='pending'){skip++;continue}
+      const fp=`${t.date}|${t.amount.toFixed(2)}|${norm(t.description)}`;
+      if(ids.has(t.id)||fps.has(fp)){skip++;continue}
+      const m=ofMap(t);if(!m){skip++;continue}
+      S.tx.push({id:'of_'+t.id,of:t.id,ofk:fp,t:m.t,c:m.c,d:t.date,desc:String(t.description).slice(0,80)||'Banco',v:+t.amount.toFixed(2)});
+      ids.add(t.id);fps.add(fp);add++}
+    save();render();msg.textContent=`${add} lançamento(s) importado(s) de ${(j.accounts||[]).length} conta(s). ${skip} ignorado(s) (repetidos, transferências entre suas contas, pagamento de fatura ou fora de ${S.year}). Confira as categorias e ajuste se precisar.`}
+  catch(e){msg.textContent='Não foi possível sincronizar: '+e.message}
+  finally{$('#ofSync').disabled=false}}
+{const c=ofCfg();$('#ofUrl').value=c.url||'';$('#ofTok').value=c.tok||''}
+$('#ofSync').onclick=ofSync;
+$('#ofDel').onclick=()=>{const n=S.tx.filter(x=>x.of).length,msg=$('#ofMsg');
+  if(!n){msg.textContent='Nenhum lançamento do banco para remover.';return}
+  if($('#ofDel').dataset.arm!=='1'){$('#ofDel').dataset.arm='1';$('#ofDel').textContent=`Confirmar: remover ${n}`;msg.textContent='Clique de novo para remover os lançamentos importados do banco. Os lançamentos que você digitou continuam.';return}
+  S.tx=S.tx.filter(x=>!x.of);{const c=ofCfg();delete c.ign;ofPut(c)}$('#ofDel').dataset.arm='';$('#ofDel').textContent='Remover lançamentos do banco';save();resetForm();render();msg.textContent=`${n} lançamento(s) do banco removido(s).`};
 S=load()||seed();
 if(S.theme)document.documentElement.dataset.theme=S.theme;
 fillCats();setMode('s');
