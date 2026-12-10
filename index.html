@@ -19,6 +19,7 @@
 :root{--bg:#f4f6fa;--surface:#fff;--surface2:#eef1f7;--text:#0f172a;--muted:#64748b;--border:#e2e8f0;--accent:#4f46e5;--accent-soft:#eef2ff;--pos:#059669;--neg:#e11d48;--warn:#d97706;--hero1:#4f46e5;--hero2:#7c3aed;color-scheme:light;box-sizing:border-box}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1020;--surface:#131a2e;--surface2:#1a2340;--text:#e8ecf6;--muted:#93a0bd;--border:#243052;--accent:#818cf8;--accent-soft:#1e2550;--pos:#34d399;--neg:#fb7185;--warn:#fbbf24;--hero1:#3730a3;--hero2:#5b21b6;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#0b1020;--surface:#131a2e;--surface2:#1a2340;--text:#e8ecf6;--muted:#93a0bd;--border:#243052;--accent:#818cf8;--accent-soft:#1e2550;--pos:#34d399;--neg:#fb7185;--warn:#fbbf24;--hero1:#3730a3;--hero2:#5b21b6;color-scheme:dark}
+[hidden]{display:none!important}
 *,*:before,*:after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent;padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
@@ -142,7 +143,7 @@ details.card[open]>summary:after{transform:rotate(90deg)}
         <div><div class="mlbl" id="mLbl"></div></div>
         <button class="ar" id="mNext" aria-label="Próximo mês">›</button>
       </div>
-      <button class="ibtn" id="bTheme" aria-label="Alternar tema claro/escuro">🌓</button>
+      <div class="row"><button class="ibtn" id="bSyncTop" aria-label="Sincronizar bancos" hidden>🔄</button><button class="ibtn" id="bTheme" aria-label="Alternar tema claro/escuro">🌓</button></div>
     </div>
     <nav id="months" class="scroll-x" aria-label="Meses"></nav>
   </div>
@@ -199,7 +200,24 @@ details.card[open]>summary:after{transform:rotate(90deg)}
 
   <!-- AJUSTES -->
   <section class="view stack" id="v-ajustes">
-    <details class="card" open>
+    <details class="card" id="ofBox" open>
+      <summary>🏦 Bancos (Open Finance)</summary>
+      <p class="lbl" style="margin-top:12px">Importa as transações dos seus bancos pelo Open Finance (via Meu Pluggy). Só entram lançamentos do ano selecionado, e o que já foi importado não se repete.</p>
+      <div id="ofBanks"></div>
+      <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn" id="ofAdd">+ Conectar banco</button><button class="btn2" id="ofSync">🔄 Sincronizar agora</button></div>
+      <p class="lbl" id="ofMsg" aria-live="polite"></p>
+      <details id="ofCfgBox" style="margin-top:10px">
+        <summary class="lbl" style="cursor:pointer;font-size:13px">Configuração da sincronização</summary>
+        <div class="fg" style="margin-top:8px">
+          <div><label class="lbl" for="ofTok">Senha de sincronização (SYNC_TOKEN)</label><input id="ofTok" class="inp" type="password" autocomplete="off"></div>
+          <div><label class="lbl" for="ofUrl">Endereço da função (deixe vazio se o app está na Vercel)</label><input id="ofUrl" class="inp" placeholder="/api/pluggy-sync" autocomplete="off"></div>
+          <div><label class="lbl" for="ofId">Adicionar banco pelo id da conexão (opcional)</label><div class="row"><input id="ofId" class="inp" placeholder="item id da Pluggy" autocomplete="off"><button class="btn2" id="ofIdAdd">Adicionar</button></div></div>
+        </div>
+        <p class="lbl">A senha fica guardada só neste aparelho e não vai no backup.</p>
+        <button class="btn2 neg" id="ofDel">Remover lançamentos do banco</button>
+      </details>
+    </details>
+    <details class="card">
       <summary>💼 Saldos do ano</summary>
       <div class="row" style="margin-top:12px"><button class="pill on" id="mS">Início do ano</button><button class="pill" id="mB">Valor atual</button></div>
       <p class="lbl" id="mHint"></p>
@@ -211,16 +229,6 @@ details.card[open]>summary:after{transform:rotate(90deg)}
         <div><label class="lbl">Ações (valor atual)</label><input class="inp" inputmode="decimal" type="number" step="0.01" data-b="acoes"></div>
       </div>
       <p class="lbl" style="margin-top:10px">Digite o valor que você tem hoje: ele vale para a posição ao fim do mês selecionado, e o painel recalcula o ponto de partida do ano sozinho. Cada mês começa com o saldo final do anterior. Os dados ficam salvos neste aparelho.</p>
-    </details>
-    <details class="card" id="ofBox">
-      <summary>🏦 Conectar banco (Open Finance)</summary>
-      <p class="lbl" style="margin-top:12px">Importa as transações do seu banco pelo Open Finance (via Meu Pluggy). Só entram lançamentos do ano selecionado, e o que já foi importado não se repete. A senha fica guardada só neste aparelho e não vai no backup.</p>
-      <div class="fg">
-        <div><label class="lbl" for="ofUrl">Endereço da função de sincronização</label><input id="ofUrl" class="inp" placeholder="/api/pluggy-sync" autocomplete="off"></div>
-        <div><label class="lbl" for="ofTok">Senha de sincronização</label><input id="ofTok" class="inp" type="password" autocomplete="off"></div>
-      </div>
-      <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn" id="ofSync">Sincronizar banco</button><button class="btn2" id="ofDel">Remover lançamentos do banco</button></div>
-      <p class="lbl" id="ofMsg" aria-live="polite"></p>
     </details>
     <details class="card">
       <summary>⬆️ Importar planilha</summary>
@@ -550,12 +558,36 @@ function ofMap(t){const c=norm(t.category),d=norm(t.description),k=c+' '+d;
     [/donation|church|charity|dizimo|oferta|igreja|subscription|assinatura/,'Compromissos']];
   for(const[r,cat]of m)if(r.test(k))return{t:'out',c:cat};
   return{t:'out',c:'Moradia/Pessoal'}}
-async function ofSync(){const msg=$('#ofMsg'),url=$('#ofUrl').value.trim()||'/api/pluggy-sync',tok=$('#ofTok').value;
-  if(!tok){msg.textContent='Informe a senha de sincronização.';return}
-  ofSave();msg.textContent='Buscando transações no banco...';$('#ofSync').disabled=true;
-  try{const q=`${url}${url.includes('?')?'&':'?'}from=${S.year}-01-01&to=${S.year}-12-31`;
+const OFST={UPDATED:['Atualizado','pos'],UPDATING:['Atualizando…',''],CREATED:['Conectado',''],LOGIN_ERROR:['Precisa reconectar','neg'],OUTDATED:['Desatualizado: reconecte','warn'],WAITING_USER_INPUT:['Aguardando você','warn'],NOT_FOUND:['Conexão não encontrada','neg']};
+const ofUrl=()=>$('#ofUrl').value.trim()||'/api/pluggy-sync';
+const ofBanks=()=>ofCfg().banks||[];
+function ofRenderBanks(){const B=ofBanks();$('#bSyncTop').hidden=!B.length||!ofCfg().tok;
+  $('#ofBanks').innerHTML=B.length?B.map(b=>{const st=OFST[b.status]||(b.error?['Erro ao ler','neg']:['','']),re=/LOGIN_ERROR|OUTDATED|WAITING_USER_INPUT/.test(b.status||'');
+    return `<div class="cl"><span class="ico">🏦</span><span class="grow"><span class="ell" style="display:block;font-weight:600;font-size:14px">${esc(b.name||'Banco')}</span><span class="lbl ${st[1]}">${st[0]||'Ainda não sincronizado'}${b.env?' · configurado na Vercel':''}</span></span>${re?`<button class="btn2" data-ofre="${esc(b.id)}" style="padding:6px 10px">Reconectar</button>`:''}${b.env?'':`<button class="btn2" data-ofrm="${esc(b.id)}" style="padding:6px 10px" aria-label="Remover ${esc(b.name||'banco')}">✕</button>`}</div>`}).join('')
+    :'<p class="lbl" style="margin:8px 0 0">Nenhum banco conectado ainda. Toque em <b>+ Conectar banco</b> e escolha <b>MeuPluggy</b> na lista.</p>';
+  $('#ofCfgBox').open=!ofCfg().tok}
+function ofAddBank(id,name){const c=ofCfg();c.banks=c.banks||[];const b=c.banks.find(x=>x.id===id);if(b){if(name)b.name=name;b.env=false}else c.banks.push({id,name:name||'Banco',status:''});ofPut(c);ofRenderBanks()}
+let pcLoad=null;
+const loadPC=()=>pcLoad=pcLoad||new Promise((ok,no)=>{if(window.PluggyConnect)return ok();const s=document.createElement('script');s.src='https://cdn.pluggy.ai/pluggy-connect/v2.7.0/pluggy-connect.js';s.onload=()=>ok();s.onerror=()=>{pcLoad=null;no(new Error('não consegui carregar a janela da Pluggy (sem internet?)'))};document.head.appendChild(s)});
+async function ofConnect(itemId){const msg=$('#ofMsg'),tok=$('#ofTok').value;
+  if(!tok){$('#ofCfgBox').open=true;msg.textContent='Primeiro informe a senha de sincronização (SYNC_TOKEN) abaixo.';$('#ofTok').focus();return}
+  ofSave();msg.textContent='Abrindo a janela da Pluggy…';
+  try{const r=await fetch(ofUrl()+(ofUrl().includes('?')?'&':'?')+'action=connect-token',{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify(itemId?{itemId}:{}),cache:'no-store'});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('erro '+r.status));
+    await loadPC();
+    const pc=new PluggyConnect({connectToken:j.accessToken,
+      onSuccess:({item})=>{ofAddBank(item.id,item.connector&&item.connector.name);msg.textContent=`✅ ${(item.connector&&item.connector.name)||'Banco'} conectado. Sincronizando…`;ofSync()},
+      onError:e=>{msg.textContent='A Pluggy não conseguiu conectar: '+((e&&e.message)||'erro desconhecido')+(e&&/ORIGIN|CONFIG/.test(e.code||'')?' Confira em dashboard.pluggy.ai se este endereço está liberado em "Allowed Connect domains".':'')},
+      onClose:()=>{if(/Abrindo/.test(msg.textContent))msg.textContent=''}});
+    await pc.init();msg.textContent=itemId?'Siga os passos na janela para reconectar.':'Na janela, escolha MeuPluggy e autorize o banco.'}
+  catch(e){msg.textContent='Não foi possível abrir a conexão: '+e.message}}
+async function ofSync(){const msg=$('#ofMsg'),url=ofUrl(),tok=$('#ofTok').value;
+  if(!tok){$('#ofCfgBox').open=true;msg.textContent='Informe a senha de sincronização.';return}
+  ofSave();msg.textContent='Buscando transações nos bancos...';$('#ofSync').disabled=true;$('#bSyncTop').disabled=true;
+  try{const sent=ofBanks().filter(b=>!b.env).map(b=>b.id),q=`${url}${url.includes('?')?'&':'?'}from=${S.year}-01-01&to=${S.year}-12-31`+(sent.length?'&items='+encodeURIComponent(sent.join(',')):'');
     const r=await fetch(q,{headers:{Authorization:'Bearer '+tok},cache:'no-store'});
     const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('erro '+r.status));
+    {const c=ofCfg();c.banks=c.banks||[];for(const it of j.items||[]){const b=c.banks.find(x=>x.id===it.id);const o={id:it.id,name:it.name,status:it.status,error:it.error||'',env:!sent.includes(it.id)};if(b)Object.assign(b,o);else c.banks.push(o)}ofPut(c);ofRenderBanks()}
     const ids=new Set([...S.tx.filter(x=>x.of).map(x=>x.of),...(ofCfg().ign||[])]),fps=new Set(S.tx.filter(x=>x.ofk).map(x=>x.ofk));
     let add=0,skip=0;
     for(const t of j.transactions||[]){
@@ -566,11 +598,20 @@ async function ofSync(){const msg=$('#ofMsg'),url=$('#ofUrl').value.trim()||'/ap
       const m=ofMap(t);if(!m){skip++;continue}
       S.tx.push({id:'of_'+t.id,of:t.id,ofk:fp,t:m.t,c:m.c,d:t.date,desc:String(t.description).slice(0,80)||'Banco',v:+t.amount.toFixed(2)});
       ids.add(t.id);fps.add(fp);add++}
-    save();render();msg.textContent=`${add} lançamento(s) importado(s) de ${(j.accounts||[]).length} conta(s). ${skip} ignorado(s) (repetidos, transferências entre suas contas, pagamento de fatura ou fora de ${S.year}). Confira as categorias e ajuste se precisar.`}
-  catch(e){msg.textContent='Não foi possível sincronizar: '+e.message}
-  finally{$('#ofSync').disabled=false}}
-{const c=ofCfg();$('#ofUrl').value=c.url||'';$('#ofTok').value=c.tok||''}
-$('#ofSync').onclick=ofSync;
+    const bad=(j.items||[]).filter(i=>i.error||/LOGIN_ERROR|OUTDATED|WAITING_USER_INPUT|NOT_FOUND/.test(i.status));
+    save();render();msg.textContent=`${add} lançamento(s) importado(s) de ${(j.accounts||[]).length} conta(s). ${skip} ignorado(s) (repetidos, transferências entre suas contas, pagamento de fatura ou fora de ${S.year}).`+(bad.length?` Atenção: ${bad.map(i=>i.name).join(', ')} precisa de atenção (veja a lista acima).`:' Confira as categorias e ajuste se precisar.');
+    toast(`${add} lançamento(s) do banco importado(s)`)}
+  catch(e){msg.textContent='Não foi possível sincronizar: '+e.message;toast('Não foi possível sincronizar')}
+  finally{$('#ofSync').disabled=false;$('#bSyncTop').disabled=false}}
+{const c=ofCfg();$('#ofUrl').value=c.url||'';$('#ofTok').value=c.tok||'';ofRenderBanks()}
+$('#ofSync').onclick=ofSync;$('#bSyncTop').onclick=ofSync;
+$('#ofAdd').onclick=()=>ofConnect();
+$('#ofTok').onchange=()=>{ofSave();ofRenderBanks();$('#ofCfgBox').open=true};$('#ofUrl').onchange=ofSave;
+$('#ofIdAdd').onclick=()=>{const v=$('#ofId').value.trim();if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)){$('#ofMsg').textContent='Esse id não parece válido. Ele tem o formato 1234abcd-12ab-34cd-56ef-1234567890ab.';return}ofAddBank(v);$('#ofId').value='';$('#ofMsg').textContent='Banco adicionado. Toque em Sincronizar agora.'};
+$('#ofBanks').onclick=e=>{const re=e.target.closest('[data-ofre]'),rm=e.target.closest('[data-ofrm]');
+  if(re)ofConnect(re.dataset.ofre);
+  if(rm){if(rm.dataset.arm!=='1'){rm.dataset.arm='1';rm.textContent='Remover?';setTimeout(()=>{rm.dataset.arm='';rm.textContent='✕'},3000);return}
+    const c=ofCfg();c.banks=(c.banks||[]).filter(b=>b.id!==rm.dataset.ofrm);ofPut(c);ofRenderBanks();$('#ofMsg').textContent='Banco removido do app. Os lançamentos já importados continuam. Para cortar o acesso de vez, revogue no Meu Pluggy ou no app do banco.'}};
 $('#ofDel').onclick=()=>{const n=S.tx.filter(x=>x.of).length,msg=$('#ofMsg');
   if(!n){msg.textContent='Nenhum lançamento do banco para remover.';return}
   if($('#ofDel').dataset.arm!=='1'){$('#ofDel').dataset.arm='1';$('#ofDel').textContent=`Confirmar: remover ${n}`;msg.textContent='Clique de novo para remover os lançamentos importados do banco. Os lançamentos que você digitou continuam.';return}
