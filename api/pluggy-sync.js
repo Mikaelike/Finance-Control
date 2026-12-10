@@ -2,7 +2,8 @@
 // As chaves NUNCA ficam no código: configure as variáveis de ambiente no painel da Vercel.
 //   PLUGGY_CLIENT_ID      client_id do app de desenvolvimento no dashboard.pluggy.ai
 //   PLUGGY_CLIENT_SECRET  client_secret do mesmo app
-//   PLUGGY_ITEM_IDS       ids das conexões (items), separados por vírgula
+//   PLUGGY_ITEM_IDS       (opcional) ids das conexões (items), separados por vírgula. Os bancos
+//                         conectados pelo botão "+ Conectar banco" do app não precisam estar aqui.
 //   SYNC_TOKEN            senha longa e aleatória que o app envia para poder sincronizar
 //   ALLOWED_ORIGIN        (opcional) endereço do app se ele estiver hospedado em outro domínio,
 //                         ex.: https://seuusuario.github.io
@@ -15,6 +16,9 @@ function sameSecret(a, b) {
   const y = crypto.createHash('sha256').update(String(b)).digest();
   return crypto.timingSafeEqual(x, y);
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ids = (v) => String(v || '').split(',').map((s) => s.trim()).filter((s) => UUID.test(s));
 
 async function pluggy(path, apiKey, init = {}) {
   const r = await fetch(API + path, {
@@ -29,16 +33,19 @@ module.exports = async function handler(req, res) {
   const origin = process.env.ALLOWED_ORIGIN;
   if (origin) {
     res.setHeader('Access-Control-Allow-Origin', origin);
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader('Vary', 'Origin');
   }
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') return res.status(204).end();
-  if (req.method !== 'GET') return res.status(405).json({ error: 'Método não permitido' });
+  const action = String(req.query.action || 'sync');
+  if (!((action === 'sync' && req.method === 'GET') || (action === 'connect-token' && req.method === 'POST'))) {
+    return res.status(405).json({ error: 'Método não permitido' });
+  }
 
   const { PLUGGY_CLIENT_ID, PLUGGY_CLIENT_SECRET, PLUGGY_ITEM_IDS, SYNC_TOKEN } = process.env;
-  if (!PLUGGY_CLIENT_ID || !PLUGGY_CLIENT_SECRET || !PLUGGY_ITEM_IDS || !SYNC_TOKEN || SYNC_TOKEN.length < 16) {
+  if (!PLUGGY_CLIENT_ID || !PLUGGY_CLIENT_SECRET || !SYNC_TOKEN || SYNC_TOKEN.length < 16) {
     return res.status(500).json({ error: 'Servidor sem configuração: confira as variáveis de ambiente (SYNC_TOKEN precisa de 16+ caracteres).' });
   }
   const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
@@ -52,38 +59,67 @@ module.exports = async function handler(req, res) {
       method: 'POST',
       body: JSON.stringify({ clientId: PLUGGY_CLIENT_ID, clientSecret: PLUGGY_CLIENT_SECRET }),
     });
+
+    // Token de uso único para abrir a janela oficial da Pluggy (Pluggy Connect) dentro do app.
+    // Com itemId, a janela reconecta um banco que pediu nova autorização.
+    if (action === 'connect-token') {
+      const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+      const host = req.headers['x-forwarded-host'] || req.headers.host;
+      const appUrl = origin || (host ? `https://${host}/` : undefined);
+      const payload = { options: { clientUserId: 'controle-financeiro', avoidDuplicates: true, ...(appUrl ? { oauthRedirectUri: appUrl } : {}) } };
+      if (body.itemId && UUID.test(body.itemId)) payload.itemId = body.itemId;
+      const { accessToken } = await pluggy('/connect_token', apiKey, { method: 'POST', body: JSON.stringify(payload) });
+      return res.status(200).json({ accessToken });
+    }
+
+    const itemIds = [...new Set([...ids(PLUGGY_ITEM_IDS), ...ids(req.query.items)])];
+    if (!itemIds.length) return res.status(400).json({ error: 'Nenhum banco conectado. Use "+ Conectar banco" no app.' });
     const out = [];
     const accounts = [];
-    for (const itemId of PLUGGY_ITEM_IDS.split(',').map((s) => s.trim()).filter(Boolean)) {
-      const acc = await pluggy(`/accounts?itemId=${encodeURIComponent(itemId)}`, apiKey);
-      for (const a of acc.results || []) {
-        accounts.push({ id: a.id, name: a.name, type: a.type, balance: a.balance });
-        let qs = `?accountId=${encodeURIComponent(a.id)}&dateFrom=${from}` + (to ? `&dateTo=${to}` : '');
-        for (let guard = 0; qs && guard < 50; guard++) {
-          const page = await pluggy(`/v2/transactions${qs}`, apiKey);
-          for (const t of page.results || []) {
-            const amt = Number(t.amount) || 0;
-            // Cartão: valor positivo é compra, negativo é pagamento/estorno.
-            // Conta: usa o tipo (CREDIT entrou, DEBIT saiu) e, sem ele, o sinal do valor.
-            const flow = a.type === 'CREDIT' ? (amt > 0 ? 'out' : 'in')
-              : t.type === 'CREDIT' ? 'in' : t.type === 'DEBIT' ? 'out' : amt < 0 ? 'out' : 'in';
-            out.push({
-              id: t.id,
-              date: String(t.date).slice(0, 10),
-              description: t.description || t.descriptionRaw || '',
-              amount: Math.abs(amt),
-              flow,
-              category: t.category || '',
-              status: t.status || '',
-              accountType: a.type, // BANK ou CREDIT (cartão)
-              accountName: a.name,
-            });
+    const items = [];
+    for (const itemId of itemIds) {
+      // Um banco com problema não impede os outros de sincronizar.
+      try {
+        const it = await pluggy(`/items/${itemId}`, apiKey);
+        items.push({ id: itemId, name: (it.connector && it.connector.name) || 'Banco', status: it.status || '', executionStatus: it.executionStatus || '', updatedAt: it.lastUpdatedAt || it.updatedAt || null });
+      } catch (e) {
+        items.push({ id: itemId, name: 'Banco', status: 'NOT_FOUND', error: e.message });
+        continue;
+      }
+      try {
+        const acc = await pluggy(`/accounts?itemId=${encodeURIComponent(itemId)}`, apiKey);
+        for (const a of acc.results || []) {
+          accounts.push({ id: a.id, name: a.name, type: a.type, balance: a.balance });
+          let qs = `?accountId=${encodeURIComponent(a.id)}&dateFrom=${from}` + (to ? `&dateTo=${to}` : '');
+          for (let guard = 0; qs && guard < 50; guard++) {
+            const page = await pluggy(`/v2/transactions${qs}`, apiKey);
+            for (const t of page.results || []) {
+              const amt = Number(t.amount) || 0;
+              // Cartão: valor positivo é compra, negativo é pagamento/estorno.
+              // Conta: usa o tipo (CREDIT entrou, DEBIT saiu) e, sem ele, o sinal do valor.
+              const flow = a.type === 'CREDIT' ? (amt > 0 ? 'out' : 'in')
+                : t.type === 'CREDIT' ? 'in' : t.type === 'DEBIT' ? 'out' : amt < 0 ? 'out' : 'in';
+              out.push({
+                id: t.id,
+                date: String(t.date).slice(0, 10),
+                description: t.description || t.descriptionRaw || '',
+                amount: Math.abs(amt),
+                flow,
+                category: t.category || '',
+                status: t.status || '',
+                accountType: a.type, // BANK ou CREDIT (cartão)
+                accountName: a.name,
+              });
+            }
+            qs = page.next || null;
           }
-          qs = page.next || null;
         }
+      } catch (e) {
+        const it = items[items.length - 1];
+        it.error = e.message;
       }
     }
-    return res.status(200).json({ accounts, transactions: out });
+    return res.status(200).json({ items, accounts, transactions: out });
   } catch (e) {
     return res.status(502).json({ error: e.message || 'Falha ao falar com a Pluggy.' });
   }

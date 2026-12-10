@@ -4,18 +4,18 @@ O app continua guardando tudo no seu aparelho. A sincronização usa uma funçã
 na nuvem (`api/pluggy-sync.js`) que guarda as chaves da Pluggy em variáveis de ambiente,
 porque elas nunca podem ficar no navegador nem no código.
 
-## 1. Conectar o banco no Meu Pluggy (grátis)
+## 1. Preparar a Pluggy (grátis, uma vez só)
 
-1. Entre em <https://meu.pluggy.ai>, crie a conta e conecte seu banco. A autorização é feita
-   no app do próprio banco, pelo Open Finance. A Pluggy não recebe sua senha.
-2. Entre em <https://dashboard.pluggy.ai> e crie uma conta (começa com 15 dias de teste; pelo
-   [guia oficial](https://github.com/pluggyai/meu-pluggy) o acesso aos seus dados continua depois).
-3. No dashboard, adicione o conector **MeuPluggy** e crie uma **aplicação de desenvolvimento**.
+1. Entre em <https://meu.pluggy.ai>, crie a conta e conecte seus bancos (ex.: Nubank e Mercado Pago).
+   A autorização é feita no app do próprio banco, pelo Open Finance. A Pluggy não recebe sua senha.
+2. Entre em <https://dashboard.pluggy.ai> e crie uma conta.
+3. No dashboard, ligue o conector **MeuPluggy** e crie uma **aplicação de desenvolvimento**.
    Anote o `client_id` e o `client_secret`. Não envie esses valores para ninguém, nem cole no código.
-4. Abra a aplicação **Demo** do dashboard e autorize o MeuPluggy, uma vez para cada banco.
-5. Anote o **id da conexão (item id)** de cada banco, que aparece no dashboard depois de conectar.
 
-## 2. Publicar a função na Vercel (plano grátis)
+Não precisa mais autorizar cada banco na aplicação Demo nem copiar item ids: isso agora é feito
+pelo botão **+ Conectar banco** dentro do app.
+
+## 2. Publicar na Vercel (plano grátis)
 
 1. Em <https://vercel.com>, importe este repositório (Add New → Project).
 2. Em **Settings → Environment Variables**, crie:
@@ -24,20 +24,32 @@ porque elas nunca podem ficar no navegador nem no código.
 |---|---|
 | `PLUGGY_CLIENT_ID` | client_id do passo 1.3 |
 | `PLUGGY_CLIENT_SECRET` | client_secret do passo 1.3 |
-| `PLUGGY_ITEM_IDS` | item id de cada banco, separados por vírgula |
 | `SYNC_TOKEN` | uma senha longa e aleatória (16+ caracteres), só sua |
+| `PLUGGY_ITEM_IDS` | (opcional) item ids conectados do jeito antigo, separados por vírgula |
 | `ALLOWED_ORIGIN` | só se o app ficar em outro endereço, ex.: `https://seuusuario.github.io` |
 
-3. Faça o deploy de novo para as variáveis valerem.
+3. Faça o deploy de novo (Redeploy) para as variáveis valerem.
 
-Se o app também ficar na Vercel, o endereço da função é `/api/pluggy-sync` e você pode
-deixar o campo em branco no app. Se o app ficar no GitHub Pages, use o endereço completo,
-ex.: `https://seu-projeto.vercel.app/api/pluggy-sync`, e preencha `ALLOWED_ORIGIN`.
+## 3. Conectar os bancos no app
 
-## 3. Sincronizar no app
+1. Abra o endereço da Vercel e vá em **Ajustes → 🏦 Bancos (Open Finance)**.
+2. Em **Configuração da sincronização**, digite a `SYNC_TOKEN` (o endereço pode ficar vazio se o
+   app está na Vercel).
+3. Toque em **+ Conectar banco**. Abre a janela oficial da Pluggy: escolha **MeuPluggy**, faça login
+   e autorize o banco. Repita para cada banco (Nubank, Mercado Pago, …). No uso pessoal do Meu Pluggy
+   o limite é de 5 conexões.
+4. Ao terminar, o app sincroniza sozinho. Depois, use **🔄** no topo para sincronizar de novo.
 
-Abra **🏦 Conectar banco (Open Finance)**, informe o endereço e a `SYNC_TOKEN` e toque em
-**Sincronizar banco**.
+Se um banco aparecer como **Precisa reconectar**, toque em **Reconectar**. Para tirar um banco do
+app, toque em **✕** (os lançamentos já importados continuam; para cortar o acesso, revogue no Meu
+Pluggy ou no app do banco).
+
+Se a janela da Pluggy disser que não pode ser usada neste site, abra em dashboard.pluggy.ai a área
+**Allowed Connect domains** da aplicação e adicione o endereço do app (ex.: `https://seu-projeto.vercel.app`).
+
+Também dá para adicionar um banco colando o **id da conexão (item id)** em Configuração da sincronização.
+
+### Como a importação funciona
 
 - Entram só lançamentos do ano selecionado. Sincronizar de novo não duplica nada.
 - Transferências entre suas próprias contas e pagamento de fatura são ignorados, para não
