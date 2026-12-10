@@ -13,8 +13,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="tailwind.css">
-<script src="chart.umd.js"></script>
-<script src="xlsx.full.min.js"></script>
+<script src="chart.umd.js" defer onload="window.render&&S&&render()"></script>
 <style>
 :root{--bg:#f4f6fa;--surface:#fff;--surface2:#eef1f7;--text:#0f172a;--muted:#64748b;--border:#e2e8f0;--accent:#4f46e5;--accent-soft:#eef2ff;--pos:#059669;--neg:#e11d48;--warn:#d97706;--hero1:#4f46e5;--hero2:#7c3aed;color-scheme:light;box-sizing:border-box}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1020;--surface:#131a2e;--surface2:#1a2340;--text:#e8ecf6;--muted:#93a0bd;--border:#243052;--accent:#818cf8;--accent-soft:#1e2550;--pos:#34d399;--neg:#fb7185;--warn:#fbbf24;--hero1:#3730a3;--hero2:#5b21b6;color-scheme:dark}}
@@ -298,7 +297,16 @@ function seed(){const s=fresh(),y=s.year;let id=1;s.base={caixa:1200,tes:8000,cx
     add(m,20,'out','Moradia/Pessoal','Cabelo / Família',130);add(m,22,'out','Parcelamentos/Passivos','Fatura cartão',350+w*2);
     add(m,25,'inv','Tesouro Direto','Aporte Tesouro',400);add(m,26,'inv','Ações','Aporte VALE3 / ITUB4',250);add(m,27,'inv','Caixinha/Cofrinho','Caixinha Nubank',200);}
   add(2,28,'res','Caixinha/Cofrinho','Resgate caixinha',500);return s}
-function load(){try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}}
+// A biblioteca de planilhas (880 KB) só é baixada quando você importa ou exporta.
+let xLoad=null;
+const needX=()=>xLoad=xLoad||new Promise((ok,no)=>{if(typeof XLSX!=='undefined')return ok();const u=['xlsx.full.min.js','https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'],nx=()=>{const x=u.shift();if(!x){xLoad=null;return no(new Error('lib'))}const e=document.createElement('script');e.src=x;e.onload=()=>ok();e.onerror=nx;document.head.appendChild(e)};nx()});
+function load(){try{return fix(JSON.parse(localStorage.getItem(KEY)))}catch(e){return null}}
+// Completa dados salvos por versões antigas ou incompletos, para o painel nunca abrir em branco.
+function fix(o){if(!o||typeof o!=='object'||Array.isArray(o))return null;const f=fresh(),b=o.base&&typeof o.base==='object'?o.base:{};
+  o.year=Number.isInteger(+o.year)&&+o.year>1900?+o.year:f.year;o.month=Math.min(11,Math.max(0,Math.floor(+o.month)||0));
+  o.base={caixa:+b.caixa||0,tes:+b.tes||0,cx:+b.cx||0,acoes:+b.acoes||0};o.meta=o.meta&&typeof o.meta==='object'?o.meta:{};
+  o.tx=(Array.isArray(o.tx)?o.tx:[]).filter(x=>x&&TIPOS[x.t]&&/^\d{4}-\d{2}-\d{2}$/.test(x.d)&&isFinite(+x.v)).map(x=>({...x,v:+x.v,c:String(x.c||CATS[x.t][0]),desc:String(x.desc||'')}));
+  return o}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 function calc(){let cash=S.base.caixa;const g={tes:S.base.tes,cx:S.base.cx,acoes:S.base.acoes};
@@ -473,7 +481,7 @@ function mapCat(t,c,desc){const L=CATS[t],n=norm(c),hit=L.find(x=>norm(x)===n);i
   return f?f[0]:{out:'Moradia/Pessoal',in:'Outras entradas'}[t]||'Caixinha/Cofrinho'}
 $('#bImp').onclick=()=>$('#fFile').click();
 $('#fFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const msg=$('#impMsg');
-  try{if(typeof XLSX==='undefined')throw new Error('lib');
+  try{await needX();
     const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true});
     const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
     const list=[];
@@ -538,7 +546,7 @@ function extra(M,m){analise(M,m);
   $('#ann').innerHTML=`<h2 class="h2">Resumo do ano</h2><div style="overflow-x:auto"><table><thead><tr><th>Mês</th><th class="num">Entradas</th><th class="num">Saídas</th><th class="num">Aportes</th><th class="num">Saldo final</th></tr></thead><tbody>`+M.map((x,i)=>`<tr data-m="${i}" style="cursor:pointer;${i===S.month?'background:var(--surface2)':''}"><td>${MES[i].slice(0,3)}</td><td class="num pos">${BRL(x.in+x.res)}</td><td class="num neg">${BRL(x.out)}</td><td class="num">${BRL(x.inv)}</td><td class="num ${x.fin<0?'neg':''}">${BRL(x.fin)}</td></tr>`).join('')+`<tr style="font-weight:700"><td>Total</td><td class="num pos">${BRL(T.e)}</td><td class="num neg">${BRL(T.s)}</td><td class="num">${BRL(T.i)}</td><td class="num">${BRL(M[11].fin)}</td></tr></tbody></table></div>`;
 }
 $('#ann').onclick=e=>{const r=e.target.closest('tr[data-m]');if(r)setMonth(+r.dataset.m)};
-$('#bkXls').onclick=()=>{try{const rows=[...S.tx].sort((a,b)=>a.d.localeCompare(b.d)).map(x=>({Data:x.d.split('-').reverse().join('/'),Tipo:TIPOS[x.t],Categoria:x.c,'Descrição':x.desc,Valor:x.v})),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Lançamentos');XLSX.writeFile(wb,`controle-financeiro-${S.year}.xlsx`);$('#bkMsg').textContent='Planilha exportada. Dá para importá-la de volta pelo botão Importar.'}catch(e){$('#bkMsg').textContent='Não foi possível exportar neste navegador.'}};
+$('#bkXls').onclick=async()=>{try{await needX();const rows=[...S.tx].sort((a,b)=>a.d.localeCompare(b.d)).map(x=>({Data:x.d.split('-').reverse().join('/'),Tipo:TIPOS[x.t],Categoria:x.c,'Descrição':x.desc,Valor:x.v})),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Lançamentos');XLSX.writeFile(wb,`controle-financeiro-${S.year}.xlsx`);$('#bkMsg').textContent='Planilha exportada. Dá para importá-la de volta pelo botão Importar.'}catch(e){$('#bkMsg').textContent='Não foi possível exportar neste navegador.'}};
 // ---- Open Finance (Meu Pluggy) ----
 const OFK='controle-fin-banco';
 const ofCfg=()=>{try{return JSON.parse(localStorage.getItem(OFK))||{}}catch(e){return{}}};
@@ -626,5 +634,5 @@ fillCats();showView();setMode('s');
 const L=(u,done)=>{const x=u.shift();if(!x)return;const s=document.createElement('script');s.src=x;s.onload=done;s.onerror=()=>L(u,done);document.head.appendChild(s)};
 addEventListener('load',()=>{
 if(typeof Chart==='undefined')L(['vendor/chart.umd.js','https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js'],()=>{hide();render()});
-if(typeof XLSX==='undefined')L(['vendor/xlsx.full.min.js','https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'],hide)})})();
+})})();
 </script>
