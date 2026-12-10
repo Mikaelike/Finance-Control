@@ -77,6 +77,7 @@ module.exports = async function handler(req, res) {
     const out = [];
     const accounts = [];
     const items = [];
+    const investments = [];
     for (const itemId of itemIds) {
       // Um banco com problema não impede os outros de sincronizar.
       try {
@@ -89,7 +90,7 @@ module.exports = async function handler(req, res) {
       try {
         const acc = await pluggy(`/accounts?itemId=${encodeURIComponent(itemId)}`, apiKey);
         for (const a of acc.results || []) {
-          accounts.push({ id: a.id, name: a.name, type: a.type, balance: a.balance });
+          accounts.push({ id: a.id, itemId, name: a.marketingName || a.name, type: a.type, subtype: a.subtype || '', balance: Number(a.balance) || 0 });
           let qs = `?accountId=${encodeURIComponent(a.id)}&dateFrom=${from}` + (to ? `&dateTo=${to}` : '');
           for (let guard = 0; qs && guard < 50; guard++) {
             const page = await pluggy(`/v2/transactions${qs}`, apiKey);
@@ -118,8 +119,23 @@ module.exports = async function handler(req, res) {
         const it = items[items.length - 1];
         it.error = e.message;
       }
+      // Saldos atuais dos investimentos (caixinha, CDB, Tesouro, ações). Se o banco não
+      // compartilhar investimentos, a lista só fica vazia.
+      try {
+        for (let page = 1, total = 1; page <= total && page <= 20; page++) {
+          const inv = await pluggy(`/investments?itemId=${encodeURIComponent(itemId)}&pageSize=200&page=${page}`, apiKey);
+          total = inv.totalPages || 1;
+          for (const v of inv.results || []) {
+            if (v.status === 'TOTAL_WITHDRAWAL') continue;
+            investments.push({ itemId, name: v.name || '', type: v.type || '', subtype: v.subtype || '', balance: Number(v.balance) || 0 });
+          }
+        }
+      } catch (e) { /* investimentos indisponíveis para esta conexão */ }
+      const it = items[items.length - 1];
+      const names = [...new Set(accounts.filter((a) => a.itemId === itemId).map((a) => a.name).filter(Boolean))];
+      if (names.length) it.accounts = names;
     }
-    return res.status(200).json({ items, accounts, transactions: out });
+    return res.status(200).json({ items, accounts, investments, transactions: out });
   } catch (e) {
     return res.status(502).json({ error: e.message || 'Falha ao falar com a Pluggy.' });
   }

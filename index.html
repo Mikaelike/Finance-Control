@@ -13,8 +13,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="tailwind.css">
-<script src="chart.umd.js"></script>
-<script src="xlsx.full.min.js"></script>
+<script src="chart.umd.js" defer onload="window.render&&S&&render()"></script>
 <style>
 :root{--bg:#f4f6fa;--surface:#fff;--surface2:#eef1f7;--text:#0f172a;--muted:#64748b;--border:#e2e8f0;--accent:#4f46e5;--accent-soft:#eef2ff;--pos:#059669;--neg:#e11d48;--warn:#d97706;--hero1:#4f46e5;--hero2:#7c3aed;color-scheme:light;box-sizing:border-box}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1020;--surface:#131a2e;--surface2:#1a2340;--text:#e8ecf6;--muted:#93a0bd;--border:#243052;--accent:#818cf8;--accent-soft:#1e2550;--pos:#34d399;--neg:#fb7185;--warn:#fbbf24;--hero1:#3730a3;--hero2:#5b21b6;color-scheme:dark}}
@@ -206,6 +205,7 @@ details.card[open]>summary:after{transform:rotate(90deg)}
       <div id="ofBanks"></div>
       <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn" id="ofAdd">+ Conectar banco</button><button class="btn2" id="ofSync">🔄 Sincronizar agora</button></div>
       <p class="lbl" id="ofMsg" aria-live="polite"></p>
+      <div id="ofBal"></div>
       <details id="ofCfgBox" style="margin-top:10px">
         <summary class="lbl" style="cursor:pointer;font-size:13px">Configuração da sincronização</summary>
         <div class="fg" style="margin-top:8px">
@@ -298,7 +298,16 @@ function seed(){const s=fresh(),y=s.year;let id=1;s.base={caixa:1200,tes:8000,cx
     add(m,20,'out','Moradia/Pessoal','Cabelo / Família',130);add(m,22,'out','Parcelamentos/Passivos','Fatura cartão',350+w*2);
     add(m,25,'inv','Tesouro Direto','Aporte Tesouro',400);add(m,26,'inv','Ações','Aporte VALE3 / ITUB4',250);add(m,27,'inv','Caixinha/Cofrinho','Caixinha Nubank',200);}
   add(2,28,'res','Caixinha/Cofrinho','Resgate caixinha',500);return s}
-function load(){try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}}
+// A biblioteca de planilhas (880 KB) só é baixada quando você importa ou exporta.
+let xLoad=null;
+const needX=()=>xLoad=xLoad||new Promise((ok,no)=>{if(typeof XLSX!=='undefined')return ok();const u=['xlsx.full.min.js','https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'],nx=()=>{const x=u.shift();if(!x){xLoad=null;return no(new Error('lib'))}const e=document.createElement('script');e.src=x;e.onload=()=>ok();e.onerror=nx;document.head.appendChild(e)};nx()});
+function load(){try{return fix(JSON.parse(localStorage.getItem(KEY)))}catch(e){return null}}
+// Completa dados salvos por versões antigas ou incompletos, para o painel nunca abrir em branco.
+function fix(o){if(!o||typeof o!=='object'||Array.isArray(o))return null;const f=fresh(),b=o.base&&typeof o.base==='object'?o.base:{};
+  o.year=Number.isInteger(+o.year)&&+o.year>1900?+o.year:f.year;o.month=Math.min(11,Math.max(0,Math.floor(+o.month)||0));
+  o.base={caixa:+b.caixa||0,tes:+b.tes||0,cx:+b.cx||0,acoes:+b.acoes||0};o.meta=o.meta&&typeof o.meta==='object'?o.meta:{};
+  o.tx=(Array.isArray(o.tx)?o.tx:[]).filter(x=>x&&TIPOS[x.t]&&/^\d{4}-\d{2}-\d{2}$/.test(x.d)&&isFinite(+x.v)).map(x=>({...x,v:+x.v,c:String(x.c||CATS[x.t][0]),desc:String(x.desc||'')}));
+  return o}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 function calc(){let cash=S.base.caixa;const g={tes:S.base.tes,cx:S.base.cx,acoes:S.base.acoes};
@@ -473,7 +482,7 @@ function mapCat(t,c,desc){const L=CATS[t],n=norm(c),hit=L.find(x=>norm(x)===n);i
   return f?f[0]:{out:'Moradia/Pessoal',in:'Outras entradas'}[t]||'Caixinha/Cofrinho'}
 $('#bImp').onclick=()=>$('#fFile').click();
 $('#fFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const msg=$('#impMsg');
-  try{if(typeof XLSX==='undefined')throw new Error('lib');
+  try{await needX();
     const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true});
     const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
     const list=[];
@@ -538,7 +547,7 @@ function extra(M,m){analise(M,m);
   $('#ann').innerHTML=`<h2 class="h2">Resumo do ano</h2><div style="overflow-x:auto"><table><thead><tr><th>Mês</th><th class="num">Entradas</th><th class="num">Saídas</th><th class="num">Aportes</th><th class="num">Saldo final</th></tr></thead><tbody>`+M.map((x,i)=>`<tr data-m="${i}" style="cursor:pointer;${i===S.month?'background:var(--surface2)':''}"><td>${MES[i].slice(0,3)}</td><td class="num pos">${BRL(x.in+x.res)}</td><td class="num neg">${BRL(x.out)}</td><td class="num">${BRL(x.inv)}</td><td class="num ${x.fin<0?'neg':''}">${BRL(x.fin)}</td></tr>`).join('')+`<tr style="font-weight:700"><td>Total</td><td class="num pos">${BRL(T.e)}</td><td class="num neg">${BRL(T.s)}</td><td class="num">${BRL(T.i)}</td><td class="num">${BRL(M[11].fin)}</td></tr></tbody></table></div>`;
 }
 $('#ann').onclick=e=>{const r=e.target.closest('tr[data-m]');if(r)setMonth(+r.dataset.m)};
-$('#bkXls').onclick=()=>{try{const rows=[...S.tx].sort((a,b)=>a.d.localeCompare(b.d)).map(x=>({Data:x.d.split('-').reverse().join('/'),Tipo:TIPOS[x.t],Categoria:x.c,'Descrição':x.desc,Valor:x.v})),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Lançamentos');XLSX.writeFile(wb,`controle-financeiro-${S.year}.xlsx`);$('#bkMsg').textContent='Planilha exportada. Dá para importá-la de volta pelo botão Importar.'}catch(e){$('#bkMsg').textContent='Não foi possível exportar neste navegador.'}};
+$('#bkXls').onclick=async()=>{try{await needX();const rows=[...S.tx].sort((a,b)=>a.d.localeCompare(b.d)).map(x=>({Data:x.d.split('-').reverse().join('/'),Tipo:TIPOS[x.t],Categoria:x.c,'Descrição':x.desc,Valor:x.v})),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Lançamentos');XLSX.writeFile(wb,`controle-financeiro-${S.year}.xlsx`);$('#bkMsg').textContent='Planilha exportada. Dá para importá-la de volta pelo botão Importar.'}catch(e){$('#bkMsg').textContent='Não foi possível exportar neste navegador.'}};
 // ---- Open Finance (Meu Pluggy) ----
 const OFK='controle-fin-banco';
 const ofCfg=()=>{try{return JSON.parse(localStorage.getItem(OFK))||{}}catch(e){return{}}};
@@ -563,7 +572,7 @@ const ofUrl=()=>$('#ofUrl').value.trim()||'/api/pluggy-sync';
 const ofBanks=()=>ofCfg().banks||[];
 function ofRenderBanks(){const B=ofBanks();$('#bSyncTop').hidden=!B.length||!ofCfg().tok;
   $('#ofBanks').innerHTML=B.length?B.map(b=>{const st=OFST[b.status]||(b.error?['Erro ao ler','neg']:['','']),re=/LOGIN_ERROR|OUTDATED|WAITING_USER_INPUT/.test(b.status||'');
-    return `<div class="cl"><span class="ico">🏦</span><span class="grow"><span class="ell" style="display:block;font-weight:600;font-size:14px">${esc(b.name||'Banco')}</span><span class="lbl ${st[1]}">${st[0]||'Ainda não sincronizado'}${b.env?' · configurado na Vercel':''}</span></span>${re?`<button class="btn2" data-ofre="${esc(b.id)}" style="padding:6px 10px">Reconectar</button>`:''}${b.env?'':`<button class="btn2" data-ofrm="${esc(b.id)}" style="padding:6px 10px" aria-label="Remover ${esc(b.name||'banco')}">✕</button>`}</div>`}).join('')
+    return `<div class="cl"><span class="ico">🏦</span><span class="grow"><span class="ell" style="display:block;font-weight:600;font-size:14px">${esc(b.accounts&&b.accounts.length?b.accounts.join(' · '):b.name||'Banco')}</span><span class="lbl ${st[1]}">${st[0]||'Ainda não sincronizado'}${b.env?' · configurado na Vercel':''}</span></span>${re?`<button class="btn2" data-ofre="${esc(b.id)}" style="padding:6px 10px">Reconectar</button>`:''}${b.env?'':`<button class="btn2" data-ofrm="${esc(b.id)}" style="padding:6px 10px" aria-label="Remover ${esc(b.name||'banco')}">✕</button>`}</div>`}).join('')
     :'<p class="lbl" style="margin:8px 0 0">Nenhum banco conectado ainda. Toque em <b>+ Conectar banco</b> e escolha <b>MeuPluggy</b> na lista.</p>';
   $('#ofCfgBox').open=!ofCfg().tok}
 function ofAddBank(id,name){const c=ofCfg();c.banks=c.banks||[];const b=c.banks.find(x=>x.id===id);if(b){if(name)b.name=name;b.env=false}else c.banks.push({id,name:name||'Banco',status:''});ofPut(c);ofRenderBanks()}
@@ -587,7 +596,7 @@ async function ofSync(){const msg=$('#ofMsg'),url=ofUrl(),tok=$('#ofTok').value;
   try{const sent=ofBanks().filter(b=>!b.env).map(b=>b.id),q=`${url}${url.includes('?')?'&':'?'}from=${S.year}-01-01&to=${S.year}-12-31`+(sent.length?'&items='+encodeURIComponent(sent.join(',')):'');
     const r=await fetch(q,{headers:{Authorization:'Bearer '+tok},cache:'no-store'});
     const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('erro '+r.status));
-    {const c=ofCfg();c.banks=c.banks||[];for(const it of j.items||[]){const b=c.banks.find(x=>x.id===it.id);const o={id:it.id,name:it.name,status:it.status,error:it.error||'',env:!sent.includes(it.id)};if(b)Object.assign(b,o);else c.banks.push(o)}ofPut(c);ofRenderBanks()}
+    {const c=ofCfg();c.banks=c.banks||[];for(const it of j.items||[]){const b=c.banks.find(x=>x.id===it.id);const o={id:it.id,name:it.name,accounts:it.accounts||(b&&b.accounts)||null,status:it.status,error:it.error||'',env:!sent.includes(it.id)};if(b)Object.assign(b,o);else c.banks.push(o)}ofPut(c);ofRenderBanks()}
     const ids=new Set([...S.tx.filter(x=>x.of).map(x=>x.of),...(ofCfg().ign||[])]),fps=new Set(S.tx.filter(x=>x.ofk).map(x=>x.ofk));
     let add=0,skip=0;
     for(const t of j.transactions||[]){
@@ -598,12 +607,32 @@ async function ofSync(){const msg=$('#ofMsg'),url=ofUrl(),tok=$('#ofTok').value;
       const m=ofMap(t);if(!m){skip++;continue}
       S.tx.push({id:'of_'+t.id,of:t.id,ofk:fp,t:m.t,c:m.c,d:t.date,desc:String(t.description).slice(0,80)||'Banco',v:+t.amount.toFixed(2)});
       ids.add(t.id);fps.add(fp);add++}
+    ofStoreBal(j);
     const bad=(j.items||[]).filter(i=>i.error||/LOGIN_ERROR|OUTDATED|WAITING_USER_INPUT|NOT_FOUND/.test(i.status));
     save();render();msg.textContent=`${add} lançamento(s) importado(s) de ${(j.accounts||[]).length} conta(s). ${skip} ignorado(s) (repetidos, transferências entre suas contas, pagamento de fatura ou fora de ${S.year}).`+(bad.length?` Atenção: ${bad.map(i=>i.name).join(', ')} precisa de atenção (veja a lista acima).`:' Confira as categorias e ajuste se precisar.');
     toast(`${add} lançamento(s) do banco importado(s)`)}
   catch(e){msg.textContent='Não foi possível sincronizar: '+e.message;toast('Não foi possível sincronizar')}
   finally{$('#ofSync').disabled=false;$('#bSyncTop').disabled=false}}
-{const c=ofCfg();$('#ofUrl').value=c.url||'';$('#ofTok').value=c.tok||'';ofRenderBanks()}
+// ---- saldos reais vindos do banco ----
+function ofStoreBal(j){if(!Array.isArray(j.accounts))return;const r=x=>Math.round(x*100)/100,A=j.accounts,I=j.investments||[];
+  const conta=r(A.filter(a=>a.type==='BANK'&&a.subtype!=='SAVINGS_ACCOUNT').reduce((s,a)=>s+a.balance,0)),poup=r(A.filter(a=>a.type==='BANK'&&a.subtype==='SAVINGS_ACCOUNT').reduce((s,a)=>s+a.balance,0)),cartao=r(A.filter(a=>a.type==='CREDIT').reduce((s,a)=>s+a.balance,0));
+  const g={tes:0,cx:0,acoes:0},has={tes:false,cx:poup!==0,acoes:false};
+  for(const v of I){const k=v.subtype==='TREASURY'?'tes':/EQUITY|ETF/.test(v.type)?'acoes':'cx';g[k]+=v.balance;has[k]=true}
+  g.cx+=poup;const c=ofCfg();c.bal={at:new Date().toISOString().slice(0,10),conta,cartao,tes:r(g.tes),cx:r(g.cx),acoes:r(g.acoes),has};ofPut(c);ofRenderBal()}
+function ofRenderBal(){const b=ofCfg().bal,box=$('#ofBal');if(!b){box.innerHTML='';return}
+  const row=(l,v,x)=>`<div class="between" style="font-size:13px;padding:3px 0"><span>${l}</span><span class="num ${v<0?'neg':''}">${BRL(v)}${x?` <span class="lbl">${x}</span>`:''}</span></div>`;
+  box.innerHTML=`<div class="card" style="background:var(--surface2);margin-top:10px;padding:12px"><div class="h2" style="margin-bottom:6px">Saldos de hoje nos bancos</div>`+
+    row('Contas',b.conta)+(b.cartao?`<label class="between" style="font-size:13px;padding:3px 0"><span class="row"><input type="checkbox" id="ofCard" ${b.noCard?'':'checked'}> Descontar cartão (em aberto)</span><span class="num neg">${BRL(-b.cartao)}</span></label>`:'')+row('Saldo em conta usado no app',b.conta-(b.noCard?0:b.cartao))+
+    (b.has.cx?row('Caixinha / Renda Fixa',b.cx):'')+(b.has.tes?row('Tesouro Direto',b.tes):'')+(b.has.acoes?row('Ações',b.acoes):'')+
+    `<p class="lbl" style="margin:6px 0 8px">O app desconta do saldo as compras no cartão quando elas acontecem, por isso o normal é usar contas menos o cartão. Se o valor do cartão incluir parcelas futuras que ainda não entraram nos lançamentos, desmarque. Investimentos que não estão nesses bancos não aparecem aqui e continuam como você digitou.</p><button class="btn" id="ofUseBal" style="width:100%">Usar estes saldos no app</button></div>`;
+  $('#ofUseBal').onclick=ofUseBal;const k=$('#ofCard');if(k)k.onchange=()=>{const c=ofCfg();c.bal.noCard=!k.checked;ofPut(c);ofRenderBal()}}
+function ofUseBal(){const b=ofCfg().bal;if(!b)return;const n=new Date();
+  const mi=S.year===n.getFullYear()?n.getMonth():11,M=calc(),m=M[mi],t={caixa:b.conta-(b.noCard?0:b.cartao)};
+  ['tes','cx','acoes'].forEach(k=>{if(b.has[k])t[k]=b[k]});
+  for(const k in t)S.base[k]=Math.round((S.base[k]+t[k]-(k==='caixa'?m.fin:m.g[k]))*100)/100;
+  S.month=mi;save();render();toast('Saldos ajustados com os valores do banco');
+  $('#ofMsg').textContent=`Pronto: o fim de ${MES[mi].toLowerCase()} agora bate com os saldos dos bancos, e o app recalculou o início do ano. Ajuste em Saldos do ano o que estiver fora desses bancos.`}
+{const c=ofCfg();$('#ofUrl').value=c.url||'';$('#ofTok').value=c.tok||'';ofRenderBanks();ofRenderBal()}
 $('#ofSync').onclick=ofSync;$('#bSyncTop').onclick=ofSync;
 $('#ofAdd').onclick=()=>ofConnect();
 $('#ofTok').onchange=()=>{ofSave();ofRenderBanks();$('#ofCfgBox').open=true};$('#ofUrl').onchange=ofSave;
@@ -626,5 +655,5 @@ fillCats();showView();setMode('s');
 const L=(u,done)=>{const x=u.shift();if(!x)return;const s=document.createElement('script');s.src=x;s.onload=done;s.onerror=()=>L(u,done);document.head.appendChild(s)};
 addEventListener('load',()=>{
 if(typeof Chart==='undefined')L(['vendor/chart.umd.js','https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js'],()=>{hide();render()});
-if(typeof XLSX==='undefined')L(['vendor/xlsx.full.min.js','https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'],hide)})})();
+})})();
 </script>
