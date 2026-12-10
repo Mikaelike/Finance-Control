@@ -82,8 +82,8 @@ table{width:100%;font-size:13px;border-collapse:collapse;font-variant-numeric:ta
 .ico{width:38px;height:38px;border-radius:12px;background:var(--surface2);display:grid;place-items:center;font-size:18px;flex:none}
 .grow{flex:1;min-width:0}
 .ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.grid2{display:grid;gap:12px}
-@media (min-width:900px){.grid2{grid-template-columns:1fr 1fr}.span2{grid-column:1/-1}}
+.grid2{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}.grid2>*,.stack>*{min-width:0}
+@media (min-width:900px){.grid2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.span2{grid-column:1/-1}}
 /* lançamentos */
 .day{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);padding:14px 2px 6px;font-weight:600}
 .txi{display:flex;align-items:center;gap:10px;padding:10px 12px;width:100%;text-align:left;background:var(--surface);border:1px solid var(--border);border-radius:14px}
