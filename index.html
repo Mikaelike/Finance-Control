@@ -77,6 +77,11 @@ table{width:100%;font-size:13px;border-collapse:collapse;font-variant-numeric:ta
 .k3 .d{font-size:11px;color:var(--muted);margin-top:1px}
 .kfoot{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--border);margin-top:12px;padding-top:10px;font-size:12px;color:var(--muted)}
 .kfoot b{color:var(--text);font-variant-numeric:tabular-nums}
+.an{background:var(--surface2);border-radius:12px;padding:10px 12px;margin-top:10px;border-left:3px solid var(--accent)}.an-ok{border-left-color:var(--pos)}.an-warn{border-left-color:var(--warn)}
+.an .ih{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px;font-weight:600}.an .ih b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.an p{margin:3px 0 0;font-size:13px;line-height:1.4;color:var(--muted)}
+.irow{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:7px 0;border:0;border-top:1px solid var(--border);background:none;color:inherit;font:inherit;font-size:13px;text-align:left;cursor:pointer}.an p+.irow,.an p+button.irow{margin-top:6px}.irow small{color:var(--muted);font-size:11px}
+.ileg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:12px;color:var(--muted)}.ileg i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
 .cbar{display:block;height:6px;border-radius:99px;background:var(--surface2);overflow:hidden;margin-top:4px}.cbar>span{display:block;height:100%;border-radius:99px}
 .mlbl{cursor:pointer}
 @media (max-width:767px){#months{display:none}#months.open{display:flex}.mlbl:after{content:' ▾';font-size:12px;color:var(--muted)}}
@@ -547,28 +552,67 @@ $('#bkRes').onclick=()=>{const m=$('#bkMsg'),b=$('#bkRes');let o;
     save();resetForm();render();m.textContent=`✅ ${tx.length} lançamentos restaurados.`;
   }catch(e){m.textContent='Esse texto não parece um backup válido. Cole o texto completo gerado por "Gerar e copiar backup".'}};$('#mB').onclick=()=>setMode('b');
 function analise(M,m){
-  const now=new Date(),cur=S.year===now.getFullYear()?now.getMonth():12,done=M.slice(0,cur).filter(x=>x.tx.length),g=m.g,box=$('#ana'),L=[];
-  const add=(k,t,x)=>L.push({k,t,x});
-  if(!done.length){box.innerHTML='<h2 class="h2">Análise financeira</h2><p class="lbl">Lance pelo menos um mês fechado para ver sua análise.</p>';return}
-  const av=a=>a.reduce((s,x)=>s+x,0)/a.length,core=x=>x.tx.filter(t=>t.t==='in'&&(t.c==='Salário/Pagamento'||t.c==='VR/VT')).reduce((s,t)=>s+t.v,0);
-  const inc=av(done.map(core)),exp=av(done.map(x=>x.out)),sur=inc-exp,pct=inc?sur/inc*100:0,n=done.length;
-  add(pct>=20?'ok':pct>=10?'info':'warn','Sobra regular',`Em ${n} meses fechados, sua renda fixa (salário + VR/VT) foi de ${BRL(inc)} por mês e as despesas de ${BRL(exp)}. Sobra regular de ${BRL(sur)} por mês (${pct.toFixed(0)}% da renda). A meta usual é de 10% a 20%.`);
-  const liq=m.fin+g.cx,mes=exp?liq/exp:0;
-  add(mes>=6?'ok':mes>=3?'info':'warn','Reserva de emergência',`Saldo em conta + caixinha somam ${BRL(liq)}, o equivalente a ${mes.toFixed(1)} meses de despesas. O ideal fica entre 3 e 6 meses.`);
-  if(m.fin<exp*0.3)add('warn','Saldo em conta baixo',`O saldo em conta (${BRL(m.fin)}) está abaixo de 30% de um mês de despesas. Um imprevisto no cartão pode deixar o mês no vermelho.`);
-  const ap=done.reduce((s,x)=>s+x.inv-x.res,0),reg=Math.max(0,sur)*n;
-  if(ap>0&&ap>reg*1.3)add('info','De onde vêm seus aportes',`Dos ${BRL(ap)} investidos (líquido de resgates) nos meses fechados, cerca de ${Math.round((1-reg/ap)*100)}% vieram de entradas extras (férias, rescisão, devolvidos) e não da sobra regular.`);
-  const cs=CATS.out.map(c=>[c,done.reduce((s,x)=>s+x.tx.filter(t=>t.t==='out'&&t.c===c).reduce((a,t)=>a+t.v,0),0)]).sort((a,b)=>b[1]-a[1]),tt=cs.reduce((s,x)=>s+x[1],0);
-  if(tt)add('info','Para onde vai o dinheiro',`${cs[0][0]} é a maior categoria (${(cs[0][1]/tt*100).toFixed(0)}% das saídas, ${BRL(cs[0][1]/n)} por mês), seguida de ${cs[1][0]} (${(cs[1][1]/tt*100).toFixed(0)}%).`);
-  if(exp){const d=(m.out/exp-1)*100,cm=S.year===now.getFullYear()&&S.month===now.getMonth();
-    add(d>15&&!cm?'warn':'info',`Gastos de ${MES[S.month]}`,`${BRL(m.out)} contra a média de ${BRL(exp)} (${d>=0?'+':''}${d.toFixed(0)}%).`+(cm?' O mês ainda está em andamento: lance dízimo, mercado e fatura antes de concluir.':''))}
-  const P=[['Tesouro Direto',g.tes],['Caixinha / Renda Fixa',g.cx],['Ações',g.acoes],['Saldo em conta',m.fin]],tot=P.reduce((s,x)=>s+Math.max(0,x[1]),0),top=P.slice().sort((a,b)=>b[1]-a[1])[0];
-  if(tot&&top[1]/tot>0.6)add('warn','Patrimônio concentrado',`${(top[1]/tot*100).toFixed(0)}% do patrimônio está em ${top[0]}. Considere diversificar.`);
-  else if(tot)add('ok','Distribuição do patrimônio',P.map(x=>`${x[0]} ${(Math.max(0,x[1])/tot*100).toFixed(0)}%`).join(' · ')+'.');
-  const over=CATS.out.filter(c=>(+(S.meta||{})[c]||0)&&m.tx.filter(t=>t.t==='out'&&t.c===c).reduce((a,t)=>a+t.v,0)>S.meta[c]);
-  if(over.length)add('warn','Orçamento estourado',`Acima do limite em ${MES[S.month]}: ${over.join(', ')}.`);
-  const C={ok:'var(--pos)',info:'var(--accent)',warn:'var(--neg)'},I={ok:'✅',info:'ℹ️',warn:'⚠️'};
-  box.innerHTML='<h2 class="h2">Análise financeira</h2><p class="lbl" style="margin:-4px 0 12px">Calculada com os meses já fechados do ano. É uma leitura automática dos seus números, não uma recomendação de investimento.</p>'+L.map(i=>`<div style="border-left:4px solid ${C[i.k]};background:var(--surface2);border-radius:8px;padding:8px 12px;margin-bottom:8px"><div class="text-sm font-semibold">${I[i.k]} ${i.t}</div><div class="text-sm" style="color:var(--muted)">${i.x}</div></div>`).join('')}
+  const now=new Date(),box=$('#ana'),g=m.g,L=[],isCur=S.year===now.getFullYear()&&S.month===now.getMonth();
+  const cur=S.year===now.getFullYear()?now.getMonth():S.year<now.getFullYear()?12:0;
+  const done=M.map((x,i)=>({...x,i})).slice(0,cur).filter(x=>x.tx.some(t=>t.t==='in'||t.t==='out'));
+  if(!done.length){box.innerHTML='<h2 class="h2">Análise</h2><p class="lbl">A análise aparece quando houver pelo menos um mês fechado com lançamentos.</p>';return}
+  const n=done.length,av=f=>done.reduce((s,x)=>s+f(x),0)/n,sum=(a,f)=>a.reduce((s,x)=>s+f(x),0),R=v=>Math.round(v*100);
+  // Transferências entre as próprias contas: o mesmo valor saiu de uma conta e entrou em outra em até 1 dia.
+  const tr=new Set(),ins=S.tx.filter(t=>t.t==='in'&&t.of&&t.c==='Outras entradas'),used=new Set(),day=d=>Date.parse(d)/864e5;
+  S.tx.filter(t=>t.t==='out'&&t.of&&(t.c==='Pix/Transferências'||t.c==='Outros gastos')).forEach(o=>{
+    const i=ins.find(x=>!used.has(x.id)&&R(x.v)===R(o.v)&&Math.abs(day(x.d)-day(o.d))<=1);if(i){used.add(i.id);tr.add(o.id);tr.add(i.id)}});
+  const real=x=>!tr.has(x.id),mIn=x=>sum(x.tx.filter(t=>t.t==='in'&&real(t)),t=>t.v),mOut=x=>sum(x.tx.filter(t=>t.t==='out'&&real(t)),t=>t.v);
+  const inc=av(mIn),exp=av(mOut),sur=inc-exp,pct=inc?sur/inc*100:0,core=av(x=>sum(x.tx.filter(t=>t.t==='in'&&(t.c==='Salário/Pagamento'||t.c==='VR/VT')),t=>t.v));
+  const add=(k,t,v,x,h='')=>L.push({k,t,v,x,h}),per=n===1?MES[done[0].i]:`${MES[done[0].i].slice(0,3)} a ${MES[done[n-1].i].slice(0,3)}`;
+  // 1. Sobra
+  const neg=done.filter(x=>mIn(x)-mOut(x)<0).map(x=>MES[x.i].slice(0,3));
+  let sx=sur>=0?`Você guarda ${pct.toFixed(0)}% do que entra. A meta usual é de 10% a 20%.`:`Em média, saiu mais do que entrou.`;
+  if(neg.length)sx+=` ${neg.length===n?'Todos os meses fecharam':neg.length===1?'Fechou':'Fecharam'} no vermelho${neg.length===n?'':': '+neg.join(', ')}.`;
+  sx+=core?` Salário + VR/VT: ${BRL(core)}/mês.`:' Nenhuma entrada está como Salário: edite a do seu salário em Lançamentos para separar a renda fixa.';
+  add(sur<0||pct<10?'warn':pct>=20?'ok':'info','Sobra média',`${BRL(sur)}/mês`,sx);
+  // 2. Ritmo do mês
+  const mo=mOut(m),dim=new Date(S.year,S.month+1,0).getDate(),dd=now.getDate();
+  if(exp&&isCur){const esp=exp*dd/dim,r=esp?mo/esp:0;
+    add(r>1.15?'warn':r<0.85?'ok':'info',`Ritmo de ${MES[S.month]}`,BRL(mo),`Até o dia ${dd}, você gastou ${BRL(mo)}. No ritmo da média, seriam ${BRL(esp)} até hoje (${r>=1?'+':''}${((r-1)*100).toFixed(0)}%). A média do mês inteiro é ${BRL(exp)}.`)}
+  else if(exp&&m.tx.length){const d=(mo/exp-1)*100;add(d>15?'warn':d<-10?'ok':'info',`Gastos de ${MES[S.month]}`,BRL(mo),`${d>=0?d.toFixed(0)+'% acima':(-d).toFixed(0)+'% abaixo'} da média de ${BRL(exp)} por mês.`)}
+  // 3. Categorias acima da média neste mês
+  const cav=c=>av(x=>sum(x.tx.filter(t=>t.t==='out'&&t.c===c&&real(t)),t=>t.v)),cm=c=>sum(m.tx.filter(t=>t.t==='out'&&t.c===c&&real(t)),t=>t.v);
+  const up=CATS.out.map(c=>[c,cm(c),cav(c)]).filter(x=>x[2]>0&&x[1]>x[2]*1.1&&x[1]-x[2]>30).sort((a,b)=>(b[1]-b[2])-(a[1]-a[2])).slice(0,3);
+  if(up.length&&m.tx.length)add('warn',isCur?'Já passou da média':'Acima da média',up.length===1?'1 categoria':up.length+' categorias',`Em ${MES[S.month]}, comparado com a média mensal:`,
+    up.map(x=>`<button class="irow" data-cat="${x[0]}"><span>${ICO[x[0]]||''} ${x[0]}</span><span class="num"><b class="neg">${BRL(x[1])}</b> <small>média ${BRL(x[2])}</small></span></button>`).join(''));
+  // 4. Para onde vai o dinheiro
+  const cs=CATS.out.map((c,i)=>[c,cav(c),PAL[i]]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]),tt=sum(cs,x=>x[1]);
+  if(tt){const vag=cs.filter(x=>x[0]==='Pix/Transferências'||x[0]==='Outros gastos'),vp=sum(vag,x=>x[1])/tt*100;
+    add(vp>=30?'warn':'info','Para onde vai o dinheiro',`${BRL(tt)}/mês`,'Toque numa categoria para ver os lançamentos.'+(vp>=30?` ${vp.toFixed(0)}% está em Pix/Transferências ou Outros gastos. Troque a categoria de um desses lançamentos e marque "Usar esta categoria sempre…" para separar os parecidos.`:''),
+      cs.slice(0,5).map(x=>`<button class="irow" data-cat="${x[0]}"><span style="flex:1;min-width:0"><span class="between"><span>${ICO[x[0]]||''} ${x[0]}</span><span class="num">${BRL(x[1])} <small>${(x[1]/tt*100).toFixed(0)}%</small></span></span><span class="cbar"><span style="width:${x[1]/cs[0][1]*100}%;background:${x[2]}"></span></span></span></button>`).join(''))}
+  // 5. Gastos que se repetem
+  if(n>=3){const last=done.slice(-6),G={},key=d=>norm(d).replace(/[\d*#./-]+/g,' ').replace(/\s+/g,' ').trim().slice(0,28);
+    last.forEach(x=>x.tx.filter(t=>t.t==='out'&&real(t)).forEach(t=>{const k=key(t.desc);if(k.length<3)return;(G[k]=G[k]||{d:t.desc,c:t.c,ms:new Set(),v:0}).ms.add(x.i);G[k].v+=t.v}));
+    const rec=Object.values(G).filter(r=>r.ms.size>=Math.min(3,last.length)&&r.ms.size>=last.length*0.6).map(r=>({...r,a:r.v/last.length})).sort((a,b)=>b.a-a.a);
+    if(rec.length){const tot=sum(rec,r=>r.a);add('info','Gastos que se repetem',`${BRL(tot)}/mês`,`Aparecem em quase todos os meses. Bom lugar para procurar assinaturas esquecidas.`,
+      rec.slice(0,6).map(r=>`<div class="irow"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${ICO[r.c]||''} ${esc(r.d)}</span><span class="num">${BRL(r.a)}</span></div>`).join('')+(rec.length>6?`<p class="lbl" style="margin:4px 0 0">e mais ${rec.length-6}.</p>`:''))}}
+  // 6. Reserva de emergência
+  const liq=m.fin+g.cx,ms=exp?liq/exp:0;
+  add(ms>=6?'ok':ms>=3?'info':'warn','Reserva de emergência',`${ms.toFixed(1).replace('.',',')} meses`,`Conta + caixinha: ${BRL(liq)}. O ideal é ter de 3 a 6 meses de gastos guardados (${BRL(exp*3)} a ${BRL(exp*6)}).`+(m.fin<exp*0.3?` O saldo em conta (${BRL(m.fin)}) está baixo para pagar o cartão; deixe uma parte fora da caixinha.`:''),
+    `<span class="cbar" style="height:8px;margin-top:8px"><span style="width:${Math.min(100,ms/6*100)}%;background:${ms>=3?'var(--pos)':'var(--warn)'}"></span></span><div class="between lbl" style="margin-top:2px"><span>0</span><span>3 meses</span><span>6 meses</span></div>`);
+  // 7. Transferências entre contas
+  const trV=av(x=>sum(x.tx.filter(t=>t.t==='out'&&tr.has(t.id)),t=>t.v));
+  if(trV>=50)add('info','Transferências entre suas contas',`${BRL(trV)}/mês`,'O mesmo valor saiu de uma conta e entrou em outra no mesmo dia. Isso não é gasto nem renda, então ficou fora das médias acima.');
+  // 8. Aportes vindos de entradas extras
+  const ap=sum(done,x=>x.inv-x.res),reg=Math.max(0,sur)*n;
+  if(ap>0&&ap>reg*1.3)add('info','De onde vêm seus aportes',BRL(ap),`Do que você investiu (menos resgates) de ${per}, cerca de ${Math.round((1-reg/ap)*100)}% veio de entradas extras e não da sobra do mês a mês.`);
+  // 9. Patrimônio
+  const P=[['Tesouro',g.tes,'#6366f1'],['Caixinha/Renda fixa',g.cx,'#10b981'],['Ações',g.acoes,'#f59e0b'],['Conta',m.fin,'#06b6d4']],pt=sum(P,x=>Math.max(0,x[1])),top=P.slice().sort((a,b)=>b[1]-a[1])[0];
+  if(pt)add(top[1]/pt>0.6&&top[0]!=='Caixinha/Renda fixa'?'warn':'ok','Patrimônio',BRL(pt),top[1]/pt>0.6?`${(top[1]/pt*100).toFixed(0)}% está em ${top[0]}.`:'Como ele está dividido:',
+    `<span class="cbar" style="height:10px;display:flex;margin-top:8px">${P.filter(x=>x[1]>0).map(x=>`<span style="width:${x[1]/pt*100}%;background:${x[2]};border-radius:0"></span>`).join('')}</span><div class="ileg">${P.filter(x=>x[1]>0).map(x=>`<span><i style="background:${x[2]}"></i>${x[0]} ${(x[1]/pt*100).toFixed(0)}%</span>`).join('')}</div>`);
+  // 10. Orçamento
+  const over=CATS.out.filter(c=>(+(S.meta||{})[c]||0)&&sumOut(m.tx,c)>S.meta[c]);
+  if(over.length)add('warn','Orçamento estourado',over.length===1?'1 categoria':over.length+' categorias',`Acima do limite em ${MES[S.month]}: ${over.join(', ')}.`);
+  const I={ok:'✅',info:'💡',warn:'⚠️'};
+  box.innerHTML=`<h2 class="h2" style="margin-bottom:2px">Análise</h2><p class="lbl" style="margin:0 0 10px">Média por mês de ${per} (${n} ${n===1?'mês fechado':'meses fechados'})</p>`+
+    `<div class="k3">${[['Entradas',inc,'pos'],['Saídas',exp,'neg'],['Sobra',sur,sur>=0?'pos':'neg']].map(k=>`<div><div class="lbl">${k[0]}</div><div class="v ${k[2]}">${BRL(k[1])}</div></div>`).join('')}</div>`+
+    L.map(i=>`<div class="an an-${i.k}"><div class="ih"><span>${I[i.k]} ${i.t}</span><b class="num">${i.v}</b></div><p>${i.x}</p>${i.h}</div>`).join('')+
+    '<p class="lbl" style="margin:10px 0 0">Leitura automática dos seus números, não é recomendação de investimento.</p>'}
 function extra(M,m){analise(M,m);
   const mt=S.meta||{};
   $('#bud').innerHTML=`<h2 class="h2">Orçamento de ${MES[S.month]}</h2><p class="lbl" style="margin-top:-4px">Defina um limite mensal por categoria. Deixe vazio para não acompanhar.</p>`+CATS.out.map(c=>{const l=+mt[c]||0,s=sumOut(m.tx,c),o=l&&s>l;
