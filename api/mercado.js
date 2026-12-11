@@ -1,6 +1,7 @@
 // Função serverless (Vercel) com indicadores públicos do Banco Central para a aba Investir.
 // Não usa chave nem senha: são dados abertos. A resposta fica em cache na Vercel por 6 horas,
 // então o Banco Central recebe no máximo algumas consultas por dia.
+//   O SGS aceita no máximo ultimos/20; acima disso responde 400.
 //   Séries SGS: 432 Selic meta, 4389 CDI anual, 13522 IPCA 12 meses, 1 dólar PTAX venda.
 //   Focus (expectativas do mercado): Selic e IPCA para este ano e o próximo.
 const SGS = { selic: 432, cdi: 4389, ipca12: 13522, dolar: 1 };
@@ -55,7 +56,7 @@ module.exports = async function handler(req, res) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
   }
-  const jobs = Object.entries(SGS).map(([k, cod]) => serie(cod, k === 'dolar' ? 22 : 2).then((v) => [k, v]));
+  const jobs = Object.entries(SGS).map(([k, cod]) => serie(cod, k === 'dolar' ? 20 : 2).then((v) => [k, v]));
   const [sg, fc] = await Promise.all([
     Promise.allSettled(jobs),
     focus().then((v) => ({ ok: v }), (e) => ({ err: String(e.message || e) })),
