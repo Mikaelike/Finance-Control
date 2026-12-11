@@ -77,6 +77,9 @@ table{width:100%;font-size:13px;border-collapse:collapse;font-variant-numeric:ta
 .k3 .d{font-size:11px;color:var(--muted);margin-top:1px}
 .kfoot{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--border);margin-top:12px;padding-top:10px;font-size:12px;color:var(--muted)}
 .kfoot b{color:var(--text);font-variant-numeric:tabular-nums}
+.mkg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}.mk{background:var(--surface2);border-radius:10px;padding:8px 10px;min-width:0}.mk .v{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mk .d{font-size:11px;color:var(--muted)}
+@media (max-width:420px){.mkg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.mkl p{margin:10px 0 0;font-size:13px;line-height:1.45}.mkl b{font-weight:650}
 .an{background:var(--surface2);border-radius:12px;padding:10px 12px;margin-top:10px;border-left:3px solid var(--accent)}.an-ok{border-left-color:var(--pos)}.an-warn{border-left-color:var(--warn)}
 .an .ih{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px;font-weight:600}.an .ih b{white-space:nowrap;font-variant-numeric:tabular-nums}
 .an p{margin:3px 0 0;font-size:13px;line-height:1.4;color:var(--muted)}
@@ -163,6 +166,7 @@ details.card[open]>summary:after{transform:rotate(90deg)}
       <a href="#inicio" data-v="inicio"><span class="ic">🏠</span>Início</a>
       <a href="#lancamentos" data-v="lancamentos"><span class="ic">📋</span>Lançamentos</a>
       <a href="#analise" data-v="analise"><span class="ic">📊</span>Análise</a>
+      <a href="#investir" data-v="investir"><span class="ic">📈</span>Investir</a>
       <a href="#ajustes" data-v="ajustes"><span class="ic">⚙️</span>Ajustes</a>
     </nav>
 
@@ -206,6 +210,13 @@ details.card[open]>summary:after{transform:rotate(90deg)}
       <div class="card" id="bud"></div>
       <div class="card span2" id="ann"></div>
     </div>
+  </section>
+
+  <!-- INVESTIR -->
+  <section class="view stack" id="v-investir">
+    <div class="card" id="mkCen"></div>
+    <div class="card" id="mkVoce"></div>
+    <p class="lbl" style="padding:0 4px">Conteúdo educativo, montado automaticamente com dados públicos do Banco Central e os seus números. Não é recomendação individual de investimento, que só um profissional certificado pela CVM pode fazer. Antes de aplicar, confira prazo, taxas e se o produto tem garantia do FGC.</p>
   </section>
 
   <!-- AJUSTES -->
@@ -336,7 +347,7 @@ function calc(){let cash=S.base.caixa;const g={tes:S.base.tes,cx:S.base.cx,acoes
     tx.forEach(x=>{s[x.t]+=x.v;const k=grp(x.c);if(x.t==='inv')g[k]+=x.v;if(x.t==='res')g[k]-=x.v});
     const ini=cash;cash=ini+s.in+s.res-s.out-s.inv;return{...s,ini,fin:cash,tx,g:{...g}}})}
 const ICO={'Salário/Pagamento':'💼','VR/VT':'🍽️','Outras entradas':'➕','Educação':'🎓','Compromissos':'⛪','Moradia/Pessoal':'🏠','Transporte/Veículo':'🚗','Alimentação':'🛒','Parcelamentos/Passivos':'💳','Compras':'🛍️','Saúde':'💊','Lazer/Assinaturas':'🎬','Pix/Transferências':'↗️','Outros gastos':'📦','Tesouro Direto':'🏛️','IPCA+':'📈','Ações':'📊','Caixinha/Cofrinho':'🐷'};
-const VIEWS=['inicio','lancamentos','analise','ajustes'];
+const VIEWS=['inicio','lancamentos','analise','investir','ajustes'];
 let qType='',qCat='',view='inicio';
 const pct=(a,b)=>b?((a/b-1)*100):null;
 const fmtPct=p=>p==null?'':`${p>=0?'+':'−'}${Math.abs(p).toFixed(0)}%`;
@@ -358,7 +369,7 @@ function render(){
   CUR={caixa:m.fin,tes:g.tes,cx:g.cx,acoes:g.acoes};document.querySelectorAll('[data-b]').forEach(i=>{if(document.activeElement!==i)i.value=CUR[i.dataset.b].toFixed(2)});document.querySelectorAll('[data-s]').forEach(i=>{if(document.activeElement!==i)i.value=S.base[i.dataset.s].toFixed(2)});
   const dEl=$('#fD');dEl.min=`${S.year}-01-01`;dEl.max=`${S.year}-12-31`;
   if(!dEl.value||dEl.value<dEl.min||dEl.value>dEl.max)dEl.value=defDate();
-  charts(M,m);extra(M,m);renderRules();
+  charts(M,m);extra(M,m);renderRules();if(view==='investir')investir();
 }
 function defDate(){const n=new Date(),mm=String(S.month+1).padStart(2,'0');
   return n.getFullYear()===S.year&&n.getMonth()===S.month?`${S.year}-${mm}-${String(n.getDate()).padStart(2,'0')}`:`${S.year}-${mm}-01`}
@@ -488,7 +499,7 @@ $('#mPrev').onclick=()=>setMonth(S.month-1);$('#mNext').onclick=()=>setMonth(S.m
 function showView(){const h=location.hash.slice(1);view=VIEWS.includes(h)?h:'inicio';
   VIEWS.forEach(k=>$('#v-'+k).classList.toggle('on',k===view));
   document.querySelectorAll('#tabs a').forEach(a=>{a.classList.toggle('on',a.dataset.v===view);if(a.dataset.v===view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
-  $('#months').style.display=view==='ajustes'?'none':'';$('#fab').style.display=view==='ajustes'?'none':'';
+  const nm=view==='ajustes'||view==='investir';$('#months').style.display=nm?'none':'';$('#fab').style.display=nm?'none':'';if(view==='investir'){investir();mkLoad()}
   if(ch.b)ch.b.resize()}
 addEventListener('hashchange',()=>{showView();scrollTo(0,0)});
 document.addEventListener('click',e=>{const a=e.target.closest('[data-go]');if(a)setTimeout(()=>{const t=$('#'+a.dataset.go);if(t)t.scrollIntoView({behavior:'smooth',block:'start'})},50)});
@@ -551,11 +562,11 @@ $('#bkRes').onclick=()=>{const m=$('#bkMsg'),b=$('#bkRes');let o;
     S={year:o.year,month:Math.min(11,Math.max(0,+o.month||0)),theme:S.theme,meta:o.meta||{},rules:Array.isArray(o.rules)?o.rules:[],base:{caixa:+bs.caixa||0,tes:+bs.tes||0,cx:+bs.cx||0,acoes:+bs.acoes||0},tx};
     save();resetForm();render();m.textContent=`✅ ${tx.length} lançamentos restaurados.`;
   }catch(e){m.textContent='Esse texto não parece um backup válido. Cole o texto completo gerado por "Gerar e copiar backup".'}};$('#mB').onclick=()=>setMode('b');
-function analise(M,m){
-  const now=new Date(),box=$('#ana'),g=m.g,L=[],isCur=S.year===now.getFullYear()&&S.month===now.getMonth();
+// Médias dos meses fechados do ano, sem as transferências entre as próprias contas.
+function stats(M){const now=new Date();
   const cur=S.year===now.getFullYear()?now.getMonth():S.year<now.getFullYear()?12:0;
   const done=M.map((x,i)=>({...x,i})).slice(0,cur).filter(x=>x.tx.some(t=>t.t==='in'||t.t==='out'));
-  if(!done.length){box.innerHTML='<h2 class="h2">Análise</h2><p class="lbl">A análise aparece quando houver pelo menos um mês fechado com lançamentos.</p>';return}
+  if(!done.length)return null;
   const n=done.length,av=f=>done.reduce((s,x)=>s+f(x),0)/n,sum=(a,f)=>a.reduce((s,x)=>s+f(x),0),R=v=>Math.round(v*100);
   // Transferências entre as próprias contas: o mesmo valor saiu de uma conta e entrou em outra em até 1 dia.
   const tr=new Set(),ins=S.tx.filter(t=>t.t==='in'&&t.of&&t.c==='Outras entradas'),used=new Set(),day=d=>Date.parse(d)/864e5;
@@ -563,7 +574,14 @@ function analise(M,m){
     const i=ins.find(x=>!used.has(x.id)&&R(x.v)===R(o.v)&&Math.abs(day(x.d)-day(o.d))<=1);if(i){used.add(i.id);tr.add(o.id);tr.add(i.id)}});
   const real=x=>!tr.has(x.id),mIn=x=>sum(x.tx.filter(t=>t.t==='in'&&real(t)),t=>t.v),mOut=x=>sum(x.tx.filter(t=>t.t==='out'&&real(t)),t=>t.v);
   const inc=av(mIn),exp=av(mOut),sur=inc-exp,pct=inc?sur/inc*100:0,core=av(x=>sum(x.tx.filter(t=>t.t==='in'&&(t.c==='Salário/Pagamento'||t.c==='VR/VT')),t=>t.v));
-  const add=(k,t,v,x,h='')=>L.push({k,t,v,x,h}),per=n===1?MES[done[0].i]:`${MES[done[0].i].slice(0,3)} a ${MES[done[n-1].i].slice(0,3)}`;
+  const per=n===1?MES[done[0].i]:`${MES[done[0].i].slice(0,3)} a ${MES[done[n-1].i].slice(0,3)}`;
+  return{done,n,av,sum,tr,real,mIn,mOut,inc,exp,sur,pct,core,per}}
+function analise(M,m){
+  const now=new Date(),box=$('#ana'),g=m.g,L=[],isCur=S.year===now.getFullYear()&&S.month===now.getMonth();
+  const st=stats(M);
+  if(!st){box.innerHTML='<h2 class="h2">Análise</h2><p class="lbl">A análise aparece quando houver pelo menos um mês fechado com lançamentos.</p>';return}
+  const {done,n,av,sum,tr,real,mIn,mOut,inc,exp,sur,pct,core,per}=st;
+  const add=(k,t,v,x,h='')=>L.push({k,t,v,x,h});
   // 1. Sobra
   const neg=done.filter(x=>mIn(x)-mOut(x)<0).map(x=>MES[x.i].slice(0,3));
   let sx=sur>=0?`Você guarda ${pct.toFixed(0)}% do que entra. A meta usual é de 10% a 20%.`:`Em média, saiu mais do que entrou.`;
@@ -613,6 +631,58 @@ function analise(M,m){
     `<div class="k3">${[['Entradas',inc,'pos'],['Saídas',exp,'neg'],['Sobra',sur,sur>=0?'pos':'neg']].map(k=>`<div><div class="lbl">${k[0]}</div><div class="v ${k[2]}">${BRL(k[1])}</div></div>`).join('')}</div>`+
     L.map(i=>`<div class="an an-${i.k}"><div class="ih"><span>${I[i.k]} ${i.t}</span><b class="num">${i.v}</b></div><p>${i.x}</p>${i.h}</div>`).join('')+
     '<p class="lbl" style="margin:10px 0 0">Leitura automática dos seus números, não é recomendação de investimento.</p>'}
+// ===== Aba Investir: indicadores do Banco Central + sugestões educativas a partir dos seus números =====
+const MK_KEY='controle-fin-mercado',PERF={con:['Conservador',100],mod:['Moderado',80],arr:['Arrojado',60]};
+let mkBusy=false;
+const mkGet=()=>{try{return JSON.parse(localStorage.getItem(MK_KEY))||{}}catch(e){return{}}};
+const pc=(v,d=2)=>v==null||!isFinite(v)?'—':v.toFixed(d).replace('.',',')+'%';
+async function mkLoad(force){const c=mkGet();if(mkBusy)return;if(!force&&c.data&&Date.now()-c.t<6*36e5)return;
+  mkBusy=true;c.err='';try{const u=ofUrl().replace(/pluggy-sync[^/]*$/,'mercado');const r=await fetch(u,{cache:'no-store'});const j=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(j.error||'Erro '+r.status);localStorage.setItem(MK_KEY,JSON.stringify({t:Date.now(),data:j}))}
+  catch(e){localStorage.setItem(MK_KEY,JSON.stringify({...c,err:String(e.message||e)}))}
+  mkBusy=false;if(view==='investir')investir()}
+function investir(){const M=calc(),m=M[S.month],g=m.g,st=stats(M),c=mkGet(),d=c.data||{},F=d.focus||{},ano=new Date().getFullYear();
+  const selic=d.selic&&d.selic.v,cdi=d.cdi&&d.cdi.v,ipca=d.ipca12&&d.ipca12.v,real=selic!=null&&ipca!=null?((1+selic/100)/(1+ipca/100)-1)*100:null;
+  const fs=F['selic'+(ano+1)]||F['selic'+ano],fsAno=F['selic'+(ano+1)]?ano+1:ano,fi=F['ipca'+(ano+1)];
+  const dol=d.dolar&&d.dolar.v,dv=dol&&d.dolar30?(dol/d.dolar30-1)*100:null;
+  const tile=(l,v,s='')=>`<div class="mk"><div class="lbl">${l}</div><div class="v">${v}</div>${s?`<div class="d">${s}</div>`:''}</div>`;
+  // Cenário
+  let h=`<div class="between"><h2 class="h2" style="margin:0">Cenário hoje</h2><button class="ibtn" id="mkRef" aria-label="Atualizar indicadores" style="width:36px;height:36px">${mkBusy?'⏳':'🔄'}</button></div>`;
+  if(!c.data)h+=`<p class="lbl" style="margin:8px 0 0">${mkBusy?'Buscando os indicadores no Banco Central…':c.err?'Não consegui buscar os indicadores: '+esc(c.err.replace(/\.$/,''))+'. As sugestões abaixo usam só os seus números.':'Toque em 🔄 para buscar os indicadores.'}</p>`;
+  else{h+=`<div class="mkg">`+tile('Selic',pc(selic),'meta do Copom')+tile('CDI',pc(cdi),'ao ano')+tile('Inflação (IPCA)',pc(ipca),'últimos 12 meses')+tile('Juro real',pc(real),'Selic − inflação')+
+      tile('Dólar',dol?BRL(dol):'—',dv!=null?`${dv>=0?'+':''}${pc(dv,1)} em 30 dias`:'')+tile(`Selic fim de ${fsAno}`,fs?pc(fs.v):'—','previsão do mercado')+`</div>`;
+    const L=[];
+    if(real!=null)L.push(real>=6?`<b>Juro real de ${pc(real,1)} ao ano</b>, um dos mais altos do mundo. Renda fixa pós-fixada (Tesouro Selic, CDB ou caixinha que paga 100% do CDI) rende bem acima da inflação com risco baixo.`:real>=3?`<b>Juro real de ${pc(real,1)} ao ano</b>, moderado. Renda fixa ainda protege bem da inflação.`:`<b>Juro real baixo (${pc(real,1)})</b>. Renda fixa pós-fixada rende pouco acima da inflação; títulos atrelados ao IPCA protegem melhor no longo prazo.`);
+    if(fs&&selic!=null){const df=fs.v-selic;L.push(df<=-0.5?`O mercado espera a <b>Selic caindo para ${pc(fs.v)}</b> até o fim de ${fsAno}. Se isso acontecer, quem compra agora um título prefixado ou IPCA+ trava a taxa alta de hoje. O preço deles oscila: só faz sentido para dinheiro que pode ficar até o vencimento.`:df>=0.5?`O mercado espera a <b>Selic subindo para ${pc(fs.v)}</b> até o fim de ${fsAno}. Nesse cenário, pós-fixados (que acompanham a Selic) tendem a se sair melhor que prefixados.`:`O mercado espera a Selic <b>perto de ${pc(fs.v)}</b> até o fim de ${fsAno}, sem grande mudança.`)}
+    if(ipca!=null)L.push(ipca>4.5?`A inflação está <b>acima do teto da meta</b> (4,5%). Para objetivos de longo prazo, uma parte em IPCA+ garante ganho acima da inflação.`:ipca<1.5?`A inflação está abaixo do piso da meta (1,5%).`:`A inflação está dentro da meta do Banco Central (de 1,5% a 4,5%)${fi?`, e o mercado prevê ${pc(fi.v)} para ${ano+1}`:''}.`);
+    if(dv!=null&&Math.abs(dv)>=3)L.push(`O <b>dólar ${dv>0?'subiu':'caiu'} ${pc(Math.abs(dv),1)}</b> em 30 dias. Para ter uma parte do patrimônio fora do real, existem ETFs de ações globais negociados na própria B3, sem abrir conta no exterior.`);
+    if(cdi!=null&&selic>8.5)L.push(`A poupança rende cerca de 6,2% ao ano mais a TR, bem menos que o CDI de ${pc(cdi)}. Caixinha, CDB de liquidez diária ou Tesouro Selic rendem mais com segurança parecida.`);
+    h+=`<div class="mkl">${L.map(x=>`<p>${x}</p>`).join('')}</div><p class="lbl" style="margin:8px 0 0">Fonte: Banco Central (SGS e boletim Focus) · ${d.selic?'dados de '+esc(d.selic.d):''} · buscado ${new Date(c.t).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}</p>`}
+  $('#mkCen').innerHTML=h;$('#mkRef').onclick=()=>{mkLoad(true);investir()};
+  // Para você
+  const P=[];const step=(ok,t,x,extra='')=>P.push(`<div class="an an-${ok===true?'ok':ok===false?'warn':'info'}"><div class="ih"><span>${ok===true?'✅':ok===false?'👉':'💡'} ${t}</span></div><p>${x}</p>${extra}</div>`);
+  if(!st){$('#mkVoce').innerHTML='<h2 class="h2">Para você</h2><p class="lbl">As sugestões aparecem quando houver pelo menos um mês fechado com lançamentos.</p>';return}
+  const exp=st.exp,sur=st.sur,liq=m.fin+g.cx,alvo=exp*6,falta=Math.max(0,alvo-liq),cdiL=(cdi||selic||10)*0.85/100;
+  // 1. Sobra
+  if(sur<=0)step(false,'Primeiro, fechar o mês no azul',`Em média sai mais do que entra (${BRL(sur)}/mês). Antes de investir, veja na Análise quais categorias passaram da média e corte ali.`);
+  // 2. Reserva
+  const ap=Math.max(0,sur*0.5);
+  if(falta>0)step(false,'Completar a reserva de emergência',`Você tem ${BRL(liq)} em conta + caixinha. A meta é 6 meses de gastos: ${BRL(alvo)}. Faltam ${BRL(falta)}`+(ap>0?`; guardando ${BRL(ap)} por mês (metade da sua sobra), completa em uns ${Math.ceil(falta/ap)} meses.`:'.')+` Onde: algo com resgate no mesmo dia e que pague 100% do CDI ou mais (caixinha, CDB de liquidez diária ou Tesouro Selic).`,
+    `<span class="cbar" style="height:8px;margin-top:8px"><span style="width:${Math.min(100,liq/alvo*100)}%;background:var(--warn)"></span></span>`);
+  else step(true,'Reserva de emergência completa',`${BRL(liq)} em conta + caixinha cobrem ${(liq/exp).toFixed(1).replace('.',',')} meses de gastos. O que passar de ${BRL(alvo)} pode ir para prazos maiores.`);
+  if(m.fin>exp*1.5)step(null,'Dinheiro parado na conta',`Há ${BRL(m.fin)} na conta, mais de um mês e meio de gastos. Confira se a conta rende 100% do CDI; se não, mova o que passa de um mês de gastos para a caixinha.`);
+  // 3. Longo prazo
+  const pf=localStorage.getItem('controle-fin-perfil')||'mod',[pn,rf]=PERF[pf]||PERF.mod,inv=Math.max(0,liq-alvo)+Math.max(0,g.tes)+Math.max(0,g.acoes),rvHoje=inv?Math.max(0,g.acoes)/inv*100:0,rvAlvo=100-rf;
+  const sel=`<div class="chips" style="margin-top:8px" role="group" aria-label="Perfil">${Object.entries(PERF).map(([k,v])=>`<button class="pill ${k===pf?'on':''}" data-perf="${k}">${v[0]}</button>`).join('')}</div>`;
+  if(falta<=0&&inv>0){const rfTxt=real!=null&&real>=5?'Com o juro real alto, a renda fixa pode ser a maior parte: pós-fixado para o que vai usar em até 2 anos, IPCA+ para aposentadoria e objetivos de 5+ anos':'Na renda fixa, divida entre pós-fixado (curto prazo) e IPCA+ (longo prazo)';
+    step(null,'Dinheiro de longo prazo',`Fora a reserva, você tem ${BRL(inv)} investidos, com ${pc(rvHoje,0)} em ações. Um exemplo comum para o perfil <b>${pn}</b> é cerca de ${rf}% em renda fixa e ${rvAlvo}% em ações ou fundos imobiliários${rvAlvo?`, que só servem para dinheiro que pode ficar 5 anos ou mais`:''}. ${rfTxt}.`+(rvAlvo&&rvHoje<rvAlvo-5?` Para chegar perto disso aos poucos, uma parte dos próximos aportes pode ir para um ETF de ações (fundo que compra várias empresas de uma vez).`:''),sel)}
+  else step(null,'Depois da reserva',`Com a reserva completa, o próximo passo é separar o dinheiro por prazo: pós-fixado para o curto prazo, IPCA+ para objetivos de 5+ anos e, se o seu perfil permitir, uma parte pequena em ações. Escolha seu perfil:`,sel);
+  // 4. Aporte mensal
+  if(sur>0){const a=Math.round(sur*0.7/10)*10,fv=y=>{const r=Math.pow(1+cdiL,1/12)-1,k=y*12;return r?a*((Math.pow(1+r,k)-1)/r):a*k};
+    step(null,'Investir todo mês',`Sua sobra média é ${BRL(sur)}. Se você investir ${BRL(a)} por mês (70% dela) logo que o dinheiro entra, com o CDI de hoje e já descontando 15% de IR, junta:`,
+      `<div class="k3" style="margin-top:8px">${[1,5,10].map(y=>`<div><div class="lbl">${y} ${y===1?'ano':'anos'}</div><div class="v pos">${fv(y).toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0})}</div></div>`).join('')}</div><p class="lbl" style="margin:4px 0 0">Simulação: os juros mudam ao longo do tempo.</p>`)}
+  $('#mkVoce').innerHTML='<h2 class="h2" style="margin-bottom:0">Para você</h2><p class="lbl" style="margin:2px 0 0">Com base nos seus gastos, sobra e patrimônio</p>'+P.join('');
+  document.querySelectorAll('[data-perf]').forEach(b=>b.onclick=()=>{localStorage.setItem('controle-fin-perfil',b.dataset.perf);investir()})}
 function extra(M,m){analise(M,m);
   const mt=S.meta||{};
   $('#bud').innerHTML=`<h2 class="h2">Orçamento de ${MES[S.month]}</h2><p class="lbl" style="margin-top:-4px">Defina um limite mensal por categoria. Deixe vazio para não acompanhar.</p>`+CATS.out.map(c=>{const l=+mt[c]||0,s=sumOut(m.tx,c),o=l&&s>l;
