@@ -164,6 +164,28 @@ details.card[open]>summary:after{transform:rotate(90deg)}
   .sheet.on{transform:translateY(-50%);opacity:1;pointer-events:auto}
   .grab{display:none}
 }
+
+/* abertura + bloqueio */
+#splash,#lock{display:none}
+html.splash-on #splash{display:grid;position:fixed;inset:0;z-index:100;background:#0a0a0a;place-items:center;transition:opacity .4s ease}
+#splash.out{opacity:0}
+#splash svg{width:156px;height:156px;border-radius:34px;overflow:hidden}
+#splash .dr{stroke-dasharray:1;stroke-dashoffset:1;animation:sdraw .65s cubic-bezier(.65,0,.35,1) forwards}
+#splash .d1{animation-delay:.1s}#splash .d2{animation-delay:.45s;animation-duration:.4s}#splash .d3{animation-delay:.6s;animation-duration:.8s}
+#splash .ar{clip-path:inset(0 100% 0 0);animation:sclip .8s cubic-bezier(.65,0,.35,1) .6s forwards}
+#splash .ttl{color:#fff3d6;font:600 15px/1 var(--font,system-ui);letter-spacing:.2em;text-transform:uppercase;opacity:0;animation:sfade .5s ease 1s forwards;margin-top:18px;text-align:center}
+@keyframes sdraw{to{stroke-dashoffset:0}}@keyframes sclip{to{clip-path:inset(0 0 0 0)}}@keyframes sfade{to{opacity:.85}}
+html.locked body>*:not(#splash):not(#lock){visibility:hidden}
+html.locked #lock{display:flex;position:fixed;inset:0;z-index:90;background:#0a0a0a;color:#fff3d6;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
+#lock svg.lg{width:84px;height:84px;border-radius:20px}
+#lock p{margin:0;max-width:280px;color:#cfc6b0;font-size:15px;line-height:1.45}
+#lock .lmsg{min-height:20px;color:#ffb224;font-size:14px}
+#lockBtn{display:inline-flex;align-items:center;gap:10px;background:#ffb224;color:#0a0a0a;font-weight:700;padding:14px 26px;border-radius:999px;font-size:16px}
+#lockBtn svg{width:22px;height:22px}
+@keyframes vin{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.view.on>*{animation:vin .38s cubic-bezier(.2,.7,.2,1) both}
+.view.on>*:nth-child(2){animation-delay:.05s}.view.on>*:nth-child(3){animation-delay:.1s}.view.on>*:nth-child(4){animation-delay:.15s}.view.on>*:nth-child(n+5){animation-delay:.2s}
+@media (prefers-reduced-motion:reduce){.view.on>*,#splash *{animation:none!important}#splash .dr{stroke-dashoffset:0}#splash .ar{clip-path:none}}
 </style>
 <script>addEventListener('error',e=>{let b=document.getElementById('errBar');if(!b){b=document.createElement('div');b.id='errBar';b.style.cssText='background:#e11d48;color:#fff;padding:8px 12px;font:12px system-ui;position:sticky;top:0;z-index:50';(document.body||document.documentElement).prepend(b)}b.style.display='block';b.textContent='Aviso: '+(e.message||'falha ao carregar')+(e.target&&e.target.src?' → '+e.target.src.split('/').slice(-2).join('/'):'')+(e.target&&e.target.href?' → '+e.target.href.split('/').pop():'')},true);</script>
 <script>
@@ -194,9 +216,15 @@ function applySkin(){const id=skinId(),sk=SKINS[id],st=document.documentElement.
   const m=document.querySelector('meta[name=theme-color]');if(m)m.content=(dk?sk.k:sk.l).bg}
 try{const o=JSON.parse(localStorage.getItem('controle-fin-v1'));if(o&&(o.theme==='dark'||o.theme==='light'))document.documentElement.dataset.theme=o.theme}catch(e){}
 applySkin();matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{applySkin();try{typeof render==='function'&&render()}catch(e){}});
+try{if(!matchMedia('(prefers-reduced-motion:reduce)').matches&&!sessionStorage.getItem('splash'))document.documentElement.classList.add('splash-on')}catch(e){}
+try{if(localStorage.getItem('controle-fin-lock'))document.documentElement.classList.add('locked')}catch(e){}
 </script>
 </head>
 <body>
+<div id="splash" aria-hidden="true"><div><svg viewBox="0 0 512 512"><defs><linearGradient id="spar" x1="0" y1="250" x2="0" y2="512" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFB224" stop-opacity=".55"/><stop offset="1" stop-color="#FFB224" stop-opacity="0"/></linearGradient></defs><rect width="512" height="512" fill="#0A0A0A"/><path class="ar" d="M0 410L70 392L132 404L208 350L270 366L350 300L420 316L512 250V512H0Z" fill="url(#spar)"/><path class="dr d3" pathLength="1" d="M0 410L70 392L132 404L208 350L270 366L350 300L420 316L512 250" fill="none" stroke="#FFB224" stroke-width="10" stroke-linejoin="round"/><g transform="translate(256 190) scale(.72) translate(-237 -262)" fill="none" stroke="#FFF3D6" stroke-width="46" stroke-linecap="square" stroke-linejoin="miter"><path class="dr d1" pathLength="1" d="M118 372V152L196 262L274 152V372"/><path class="dr d2" pathLength="1" d="M356 152V372"/></g></svg><div class="ttl">Finanças</div></div></div>
+<div id="lock" role="dialog" aria-modal="true" aria-labelledby="lockT"><svg class="lg" viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="lgar" x1="0" y1="250" x2="0" y2="512" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFB224" stop-opacity=".55"/><stop offset="1" stop-color="#FFB224" stop-opacity="0"/></linearGradient></defs><rect width="512" height="512" fill="#0A0A0A"/><path d="M0 410L70 392L132 404L208 350L270 366L350 300L420 316L512 250V512H0Z" fill="url(#lgar)"/><path d="M0 410L70 392L132 404L208 350L270 366L350 300L420 316L512 250" fill="none" stroke="#FFB224" stroke-width="10"/><g transform="translate(256 190) scale(.72) translate(-237 -262)" fill="none" stroke="#FFF3D6" stroke-width="46" stroke-linecap="square"><path d="M118 372V152L196 262L274 152V372"/><path d="M356 152V372"/></g></svg>
+<h1 id="lockT" style="margin:0;font-size:20px">App bloqueado</h1><p>Use a digital, o rosto ou a senha do celular para entrar.</p><div class="lmsg" id="lockMsg" role="status"></div>
+<button id="lockBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 11v3a8 8 0 0 1-1.5 4.7"/><path d="M8.5 7.6A5 5 0 0 1 17 11v1.5a12 12 0 0 1-.6 3.8"/><path d="M5 9a8 8 0 0 1 2-2.7M19.4 15a15 15 0 0 0 .6-4A8 8 0 0 0 10 3.3"/><path d="M8 11a4 4 0 0 1 .3-1.5M14.5 14.5a10 10 0 0 1-1.7 5"/><path d="M4 14.5c.6-1 1-2.2 1-3.5"/></svg>Desbloquear</button></div>
 <header class="top">
   <div class="wrap">
     <div class="between">
@@ -296,6 +324,11 @@ applySkin();matchMedia('(prefers-color-scheme:dark)').addEventListener('change',
       <div class="skins" id="skList" role="group" aria-label="Tema visual"></div>
       <div class="lbl" style="margin-top:14px">Modo</div>
       <div class="row" id="skMode" role="group" aria-label="Modo claro ou escuro" style="margin-top:6px;flex-wrap:wrap"><button class="pill" data-mode="">Automático</button><button class="pill" data-mode="light">Claro</button><button class="pill" data-mode="dark">Escuro</button></div>
+    </details>
+    <details class="card" id="lkBox" open>
+      <summary>🔒 Segurança</summary>
+      <p class="lbl" style="margin-top:12px">Peça a digital, o rosto ou a senha do celular ao abrir o app.</p>
+      <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:10px;align-items:center"><button class="btn" id="lkBtn" type="button">Ativar bloqueio</button><span class="lbl" id="lkMsg" role="status"></span></div>
     </details>
     <details class="card" id="ofBox" open>
       <summary>🏦 Bancos (Open Finance)</summary>
@@ -946,6 +979,39 @@ $('#skMode').onclick=e=>{const b=e.target.closest('[data-mode]');if(!b)return;S.
   if(S.theme)document.documentElement.dataset.theme=S.theme;else delete document.documentElement.dataset.theme;applySkin();save();render()};
 if(S.theme)document.documentElement.dataset.theme=S.theme;applySkin();
 fillCats();showView();setMode('s');
+
+/* ---- abertura ---- */
+(function(){const sp=$('#splash');if(!document.documentElement.classList.contains('splash-on')){sp&&sp.remove();return}
+  try{sessionStorage.setItem('splash','1')}catch(e){}
+  setTimeout(()=>sp.classList.add('out'),1700);setTimeout(()=>{sp.remove();document.documentElement.classList.remove('splash-on')},2150)})();
+/* ---- bloqueio (WebAuthn: digital/rosto/PIN do aparelho) ---- */
+const LOCK_KEY='controle-fin-lock';let lockBusy=false,hiddenAt=0;
+const b64u={enc:b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),
+  dec:s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))};
+const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+async function lockOK(){return !!(window.isSecureContext&&window.PublicKeyCredential&&PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable&&await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(()=>false))}
+async function verify(){const id=localStorage.getItem(LOCK_KEY);if(!id)return true;
+  await navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:[{type:'public-key',id:b64u.dec(id),transports:['internal','hybrid']}],userVerification:'required',timeout:60000}});return true}
+async function unlock(){if(lockBusy)return;lockBusy=true;$('#lockMsg').textContent='';
+  try{await verify();document.documentElement.classList.remove('locked')}
+  catch(e){$('#lockMsg').textContent=e&&e.name==='NotAllowedError'?'Não confirmado. Toque em Desbloquear para tentar de novo.':'Não foi possível verificar ('+(e&&e.name||'erro')+').'}
+  finally{lockBusy=false}}
+$('#lockBtn').onclick=unlock;
+async function renderLock(){const on=!!localStorage.getItem(LOCK_KEY),b=$('#lkBtn'),m=$('#lkMsg');
+  b.textContent=on?'Desativar bloqueio':'Ativar bloqueio';b.disabled=false;
+  if(on){m.textContent='Ativo neste aparelho.';return}
+  if(!await lockOK()){b.disabled=true;m.textContent='Este navegador ou aparelho não oferece digital/senha para sites.'}else m.textContent=''}
+$('#lkBtn').onclick=async()=>{if(lockBusy)return;lockBusy=true;const m=$('#lkMsg');
+  try{if(localStorage.getItem(LOCK_KEY)){await verify();localStorage.removeItem(LOCK_KEY);toast('Bloqueio desativado')}
+    else{const c=await navigator.credentials.create({publicKey:{challenge:rnd(32),rp:{name:'Controle Financeiro'},user:{id:rnd(16),name:'controle-financeiro',displayName:'Controle Financeiro'},
+      pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:60000}});
+      localStorage.setItem(LOCK_KEY,b64u.enc(c.rawId));toast('Bloqueio ativado')}}
+  catch(e){m.textContent=e&&e.name==='NotAllowedError'?'Cancelado.':'Não foi possível ('+(e&&e.name||'erro')+').';lockBusy=false;return}
+  lockBusy=false;renderLock()};
+document.addEventListener('visibilitychange',()=>{if(!localStorage.getItem(LOCK_KEY)||lockBusy)return;
+  if(document.hidden)hiddenAt=Date.now();else if(hiddenAt&&Date.now()-hiddenAt>30000){document.documentElement.classList.add('locked');setTimeout(unlock,300)}});
+renderLock();
+if(document.documentElement.classList.contains('locked'))setTimeout(unlock,350);
 </script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));</script>
 <script>
