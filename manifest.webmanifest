@@ -10,7 +10,7 @@
   "display": "standalone",
   "orientation": "any",
   "categories": ["finance", "productivity"],
-  "background_color": "#0b1020",
+  "background_color": "#0a0a0a",
   "theme_color": "#4f46e5",
   "prefer_related_applications": false,
   "icons": [
