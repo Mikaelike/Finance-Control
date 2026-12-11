@@ -923,10 +923,13 @@ async function ofConnect(itemId){const msg=$('#ofMsg'),tok=$('#ofTok').value;
       onClose:()=>{if(/Abrindo/.test(msg.textContent))msg.textContent=''}});
     await pc.init();msg.textContent=itemId?'Siga os passos na janela para reconectar.':'Na janela, escolha MeuPluggy e autorize o banco.'}
   catch(e){msg.textContent='Não foi possível abrir a conexão: '+e.message}}
-async function ofSync(){const msg=$('#ofMsg'),url=ofUrl(),tok=$('#ofTok').value;
-  if(!tok){$('#ofCfgBox').open=true;msg.textContent='Informe a senha de sincronização.';return}
-  ofSave();msg.textContent='Buscando transações nos bancos...';$('#ofSync').disabled=true;$('#bSyncTop').disabled=true;
-  try{const sent=ofBanks().filter(b=>!b.env).map(b=>b.id),q=`${url}${url.includes('?')?'&':'?'}from=${S.year}-01-01&to=${S.year}-12-31`+(sent.length?'&items='+encodeURIComponent(sent.join(',')):'');
+let ofBusy=false,ofLater=0;
+async function ofSync(o){const auto=!!(o&&o.auto===true),msg=$('#ofMsg'),url=ofUrl(),tok=$('#ofTok').value;
+  if(ofBusy)return;
+  if(!tok){if(auto)return;$('#ofCfgBox').open=true;msg.textContent='Informe a senha de sincronização.';return}
+  if(auto&&!ofBanks().length)return;
+  ofBusy=true;if(!auto)ofSave();msg.textContent=auto?'Sincronizando automaticamente...':'Buscando transações nos bancos...';$('#ofSync').disabled=true;$('#bSyncTop').disabled=true;
+  try{const sent=ofBanks().filter(b=>!b.env).map(b=>b.id),q=`${url}${url.includes('?')?'&':'?'}from=${S.year}-01-01&to=${S.year}-12-31`+(sent.length?'&items='+encodeURIComponent(sent.join(',')):'')+'&refresh=1';
     const r=await fetch(q,{headers:{Authorization:'Bearer '+tok},cache:'no-store'});
     const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('erro '+r.status));
     {const c=ofCfg();c.banks=c.banks||[];for(const it of j.items||[]){const b=c.banks.find(x=>x.id===it.id);const o={id:it.id,name:it.name,accounts:it.accounts||(b&&b.accounts)||null,status:it.status,error:it.error||'',env:!sent.includes(it.id)};if(b)Object.assign(b,o);else c.banks.push(o)}ofPut(c);ofRenderBanks()}
@@ -944,9 +947,16 @@ async function ofSync(){const msg=$('#ofMsg'),url=ofUrl(),tok=$('#ofTok').value;
     ofStoreBal(j);
     const bad=(j.items||[]).filter(i=>i.error||/LOGIN_ERROR|OUTDATED|WAITING_USER_INPUT|NOT_FOUND/.test(i.status));
     save();render();msg.textContent=`${add} lançamento(s) novo(s) de ${(j.accounts||[]).length} conta(s)${upd?`, ${upd} com categoria corrigida`:''}. ${dup} já estavam no app${skip?` e ${skip} ignorado(s) (transferências entre suas contas, pagamento de fatura, pendentes ou fora de ${S.year})`:''}.`+(bad.length?` Atenção: ${bad.map(i=>i.name).join(', ')} precisa de atenção (veja a lista acima).`:' Confira as categorias e ajuste se precisar.');
-    toast(`${add} lançamento(s) do banco importado(s)`)}
-  catch(e){msg.textContent='Não foi possível sincronizar: '+e.message;toast('Não foi possível sincronizar')}
-  finally{$('#ofSync').disabled=false;$('#bSyncTop').disabled=false}}
+    {const c=ofCfg();c.last=Date.now();ofPut(c)}
+    if(!auto||add)toast(add?`${add} lançamento(s) novo(s) do banco`:'Nenhum lançamento novo do banco');
+    // O banco foi chamado a atualizar: busca de novo daqui a pouco, se o app ainda estiver aberto.
+    if((j.refreshing||[]).length&&!(o&&o.second)){clearTimeout(ofLater);ofLater=setTimeout(()=>{if(!document.hidden)ofSync({auto:true,second:true})},120000)}}
+  catch(e){msg.textContent='Não foi possível sincronizar: '+e.message;if(!auto)toast('Não foi possível sincronizar')}
+  finally{ofBusy=false;$('#ofSync').disabled=false;$('#bSyncTop').disabled=false}}
+// Sincroniza sozinho ao abrir o app e ao voltar para ele (no máximo a cada 10 min).
+function ofAuto(){if(document.hidden||document.documentElement.classList.contains('locked'))return;
+  const c=ofCfg();if(!c.tok||!ofBanks().length||Date.now()-(c.last||0)<10*60*1000)return;ofSync({auto:true})}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(ofAuto,800)});
 // ---- saldos reais vindos do banco ----
 const BALG={conta:'Conta',cx:'Caixinha / Renda Fixa',tes:'Tesouro Direto',acoes:'Ações',cartao:'Cartão (em aberto)',ign:'Não contar'};
 function ofStoreBal(j){if(!Array.isArray(j.accounts))return;const det=[];
@@ -1021,7 +1031,7 @@ async function lockOK(){return !!(window.isSecureContext&&window.PublicKeyCreden
 async function verify(){const id=localStorage.getItem(LOCK_KEY);if(!id)return true;
   await navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:[{type:'public-key',id:b64u.dec(id),transports:['internal','hybrid']}],userVerification:'required',timeout:60000}});return true}
 async function unlock(){if(lockBusy)return;lockBusy=true;$('#lockMsg').textContent='';
-  try{await verify();document.documentElement.classList.remove('locked')}
+  try{await verify();document.documentElement.classList.remove('locked');setTimeout(ofAuto,600)}
   catch(e){$('#lockMsg').textContent=e&&e.name==='NotAllowedError'?'Não confirmado. Toque em Desbloquear para tentar de novo.':'Não foi possível verificar ('+(e&&e.name||'erro')+').'}
   finally{lockBusy=false}}
 $('#lockBtn').onclick=unlock;
@@ -1039,7 +1049,7 @@ $('#lkBtn').onclick=async()=>{if(lockBusy)return;lockBusy=true;const m=$('#lkMsg
 document.addEventListener('visibilitychange',()=>{if(!localStorage.getItem(LOCK_KEY)||lockBusy)return;
   if(document.hidden)hiddenAt=Date.now();else if(hiddenAt&&Date.now()-hiddenAt>30000){document.documentElement.classList.add('locked');setTimeout(unlock,300)}});
 renderLock();
-if(document.documentElement.classList.contains('locked'))splashEnd.then(()=>setTimeout(unlock,450));
+if(document.documentElement.classList.contains('locked'))splashEnd.then(()=>setTimeout(unlock,450));else splashEnd.then(()=>setTimeout(ofAuto,400));
 </script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));</script>
 <script>

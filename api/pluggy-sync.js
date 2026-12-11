@@ -78,11 +78,22 @@ module.exports = async function handler(req, res) {
     const accounts = [];
     const items = [];
     const investments = [];
+    const refreshing = [];
     for (const itemId of itemIds) {
       // Um banco com problema não impede os outros de sincronizar.
       try {
         const it = await pluggy(`/items/${itemId}`, apiKey);
         items.push({ id: itemId, name: (it.connector && it.connector.name) || 'Banco', status: it.status || '', executionStatus: it.executionStatus || '', updatedAt: it.lastUpdatedAt || it.updatedAt || null });
+        // refresh=1: pede à Pluggy para buscar dados novos no banco agora (o resultado chega em
+        // alguns minutos; a próxima sincronização traz). Só se a última atualização tem mais de
+        // 1 hora e o banco não espera nada do usuário, para não abusar da API.
+        if (req.query.refresh === '1') {
+          const last = Date.parse(it.lastUpdatedAt || it.updatedAt || 0) || 0;
+          const busy = /UPDATING|CREATING|LOGIN_IN_PROGRESS|WAITING_USER_INPUT|LOGIN_ERROR/.test(`${it.status} ${it.executionStatus}`);
+          if (!busy && Date.now() - last > 60 * 60 * 1000) {
+            try { await pluggy(`/items/${itemId}`, apiKey, { method: 'PATCH', body: '{}' }); refreshing.push(itemId); } catch (e) { /* segue com o que já existe */ }
+          }
+        }
       } catch (e) {
         items.push({ id: itemId, name: 'Banco', status: 'NOT_FOUND', error: e.message });
         continue;
@@ -135,7 +146,7 @@ module.exports = async function handler(req, res) {
       const names = [...new Set(accounts.filter((a) => a.itemId === itemId).map((a) => a.name).filter(Boolean))];
       if (names.length) it.accounts = names;
     }
-    return res.status(200).json({ items, accounts, investments, transactions: out });
+    return res.status(200).json({ items, accounts, investments, transactions: out, refreshing });
   } catch (e) {
     return res.status(502).json({ error: e.message || 'Falha ao falar com a Pluggy.' });
   }
