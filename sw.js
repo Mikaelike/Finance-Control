@@ -1,5 +1,5 @@
 // Mude a versão (v1 -> v2) quando atualizar os arquivos do app para forçar o recarregamento do cache.
-const V='controle-financeiro-v18';
+const V='controle-financeiro-v19';
 const FILES=['./','./index.html','./tailwind.css','./chart.umd.js','./xlsx.full.min.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>Promise.all(FILES.map(f=>c.add(f).catch(()=>{})))).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

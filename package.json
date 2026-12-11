@@ -1,0 +1,8 @@
+{
+  "name": "controle-financeiro",
+  "private": true,
+  "description": "App estático; as dependências são só das funções em api/ (Vercel).",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0"
+  }
+}
