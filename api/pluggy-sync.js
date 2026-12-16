@@ -11,6 +11,18 @@ const crypto = require('crypto');
 
 const API = 'https://api.pluggy.ai';
 
+// Dia do mês de uma data ISO ("2026-03-10T00:00:00Z" -> 10), sem converter fuso.
+function dayOf(x) {
+  const m = String(x || '').match(/^\d{4}-\d{2}-(\d{2})/);
+  return m ? +m[1] : 0;
+}
+
+// Parcela da compra no cartão ("3 de 10"), quando o banco informa.
+function instOf(md) {
+  const n = Number(md && md.installmentNumber), of = Number(md && md.totalInstallments);
+  return of > 1 && n >= 1 && n <= of ? { inst: { n, of } } : {};
+}
+
 function sameSecret(a, b) {
   const x = crypto.createHash('sha256').update(String(a)).digest();
   const y = crypto.createHash('sha256').update(String(b)).digest();
@@ -101,7 +113,10 @@ module.exports = async function handler(req, res) {
       try {
         const acc = await pluggy(`/accounts?itemId=${encodeURIComponent(itemId)}`, apiKey);
         for (const a of acc.results || []) {
-          accounts.push({ id: a.id, itemId, name: a.marketingName || a.name, type: a.type, subtype: a.subtype || '', balance: Number(a.balance) || 0 });
+          // Cartão: dia de fechamento e de vencimento da fatura atual, quando o banco informa.
+          const cd = a.type === 'CREDIT' && a.creditData ? a.creditData : null;
+          accounts.push({ id: a.id, itemId, name: a.marketingName || a.name, type: a.type, subtype: a.subtype || '', balance: Number(a.balance) || 0,
+            ...(cd ? { closeDay: dayOf(cd.balanceCloseDate), dueDay: dayOf(cd.balanceDueDate) } : {}) });
           let qs = `?accountId=${encodeURIComponent(a.id)}&dateFrom=${from}` + (to ? `&dateTo=${to}` : '');
           for (let guard = 0; qs && guard < 50; guard++) {
             const page = await pluggy(`/v2/transactions${qs}`, apiKey);
@@ -121,6 +136,8 @@ module.exports = async function handler(req, res) {
                 status: t.status || '',
                 accountType: a.type, // BANK ou CREDIT (cartão)
                 accountName: a.name,
+                accountId: a.id,
+                ...instOf(t.creditCardMetadata),
               });
             }
             qs = page.next || null;
