@@ -5,6 +5,7 @@
 //   ANTHROPIC_API_KEY   (opcional) chave criada em platform.claude.com, com créditos comprados
 //   SYNC_TOKEN          a mesma senha de sincronização do Open Finance; o app a envia para poder usar
 //   GROQ_MODEL          (opcional) padrão openai/gpt-oss-120b
+//   GROQ_FALLBACK_MODEL (opcional) modelo reserva quando o principal dá limite (429) ou erro; padrão llama-3.1-8b-instant
 //   ANTHROPIC_MODEL     (opcional) padrão claude-haiku-5-5 (centavos por pergunta); melhor e mais caro: claude-opus-5-5
 //   ASSISTENTE_BUSCA    (opcional, só Claude) "0" desliga a busca na web (cada busca custa US$ 0,01)
 // Notícias: quando a pergunta fala de mercado, cripto, juros etc., a função busca as manchetes
@@ -50,29 +51,79 @@ async function cripto() {
 }
 
 // Groq: API no formato da OpenAI, resposta inteira de uma vez (é rápida).
-async function viaGroq(res, key, system, msgs) {
-  let r, j;
+// Devolve { ok, status, txt, finish } e nunca lança erro: quem chama decide se tenta o modelo reserva.
+async function groqCall(key, model, system, msgs, maxTok) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 25000);
   try {
-    r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
+      signal: ctl.signal,
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b', messages: [{ role: 'system', content: system }, ...msgs], max_completion_tokens: 2000, reasoning_effort: 'low' }),
+      // reasoning_effort só existe nos modelos gpt-oss; os outros recusam o campo.
+      body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, ...msgs], max_completion_tokens: maxTok, ...(/gpt-oss/.test(model) ? { reasoning_effort: 'low' } : {}) }),
     });
-    j = await r.json().catch(() => ({}));
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return { ok: false, status: r.status };
+    const c = j.choices && j.choices[0];
+    const txt = c && c.message && typeof c.message.content === 'string' ? c.message.content.trim() : '';
+    if (!txt) return { ok: false, status: 'vazio' };
+    return { ok: true, status: 200, txt, finish: c.finish_reason, usage: j.usage };
   } catch (e) {
-    return res.status(502).json({ error: 'O Groq não respondeu agora. Tente de novo em instantes.' });
+    return { ok: false, status: e && e.name === 'AbortError' ? 'tempo' : 'rede' };
+  } finally {
+    clearTimeout(t);
   }
-  if (!r.ok) {
-    const m = r.status === 401 ? 'A chave GROQ_API_KEY da Vercel foi recusada. Confira se ela foi copiada inteira.'
-      : r.status === 429 || r.status === 413 ? 'O limite grátis do Groq foi atingido (perguntas por minuto ou por dia). Espere um pouco ou comece uma conversa nova, que é menor.'
-      : `O Groq respondeu com erro ${r.status}. Tente de novo.`;
-    return res.status(502).json({ error: m });
+}
+
+// Erros em que vale tentar o modelo reserva: limite (429/413), servidor fora (5xx), tempo esgotado ou rede.
+const retryable = (s) => s === 429 || s === 413 || s === 'tempo' || s === 'rede' || s === 'vazio' || (typeof s === 'number' && s >= 500);
+
+const groqMsg = (s) => s === 401 ? 'A chave GROQ_API_KEY da Vercel foi recusada. Confira se ela foi copiada inteira.'
+  : s === 429 || s === 413 ? 'o limite grátis do Groq foi atingido (perguntas por minuto ou por dia)'
+  : s === 'tempo' ? 'o Groq demorou demais para responder'
+  : s === 'vazio' ? 'o Groq mandou uma resposta vazia'
+  : s === 'rede' ? 'o Groq não respondeu'
+  : `o Groq respondeu com erro ${s}`;
+
+// ---- Orçamento de contexto ----
+// Blocos que o app pode mandar (cada pergunta leva só os que precisa), em ordem de prioridade, com o teto de caracteres de cada um.
+const BLOCOS = { resumo: 'Resumo do mês', categorias: 'Categorias e orçamento', anomalias: 'Desvios do mês', patrimonio: 'Patrimônio e investimentos', indicadores: 'Indicadores do Banco Central', fluxo: 'Fluxo previsto e metas' };
+const TETO = { groq: { bloco: 900, total: 2800, hist: 5000 }, claude: { bloco: 2000, total: 8000, hist: 40000 } };
+const est = (s) => Math.ceil(String(s || '').length / 4); // estimativa grosseira: ~4 caracteres por token
+
+function montaContexto(body, lim) {
+  const usados = [];
+  let out = '';
+  if (body.blocks && typeof body.blocks === 'object' && !Array.isArray(body.blocks)) {
+    for (const k of Object.keys(BLOCOS)) {
+      const v = body.blocks[k];
+      if (typeof v !== 'string' || !v.trim()) continue;
+      const parte = `[${BLOCOS[k]}]\n${v.trim().slice(0, lim.bloco)}`;
+      if (out.length + parte.length + 2 > lim.total) break;
+      out += (out ? '\n\n' : '') + parte;
+      usados.push(k);
+    }
+  } else if (typeof body.context === 'string' && body.context.trim()) {
+    out = body.context.slice(0, lim.total); // app antigo: texto único
+    usados.push('texto');
   }
-  const c = j.choices && j.choices[0];
-  const txt = c && c.message && typeof c.message.content === 'string' ? c.message.content.trim() : '';
-  if (!txt) return res.status(502).json({ error: 'O Groq mandou uma resposta vazia. Tente perguntar de novo.' });
-  res.status(200);
-  return res.end(txt + (c.finish_reason === 'length' ? '\n\n(Resposta cortada por ser longa demais.)' : ''));
+  return { texto: out, usados };
+}
+
+// Compacta a conversa: as 4 últimas mensagens vão inteiras (até o teto de cada uma), as anteriores encurtadas,
+// e as mais antigas saem até caber no orçamento. A conversa sempre começa por uma pergunta.
+function compacta(msgs, total, cada) {
+  const n = msgs.length;
+  let m = msgs.map((x, i) => {
+    const recente = i >= n - 4;
+    const max = recente ? cada : x.role === 'assistant' ? 400 : 600;
+    return { role: x.role, content: x.content.length > max ? x.content.slice(0, max) + '…' : x.content };
+  });
+  const tam = () => m.reduce((a, x) => a + x.content.length, 0);
+  while (m.length > 1 && tam() > total) m.shift();
+  while (m.length && m[0].role !== 'user') m.shift();
+  return m;
 }
 
 const ASSUNTO = /not[ií]cia|hoje|agora|semana|cen[aá]rio|mercado|bitcoin|btc|cripto|ethereum|solana|d[oó]lar|c[aâ]mbio|selic|copom|juros|infla[cç]|ipca|bolsa|ibovespa|a[cç][aã]o|a[cç][oõ]es|fii|tesouro|cdb|eua|fed|trump|china|guerra|elei[cç]|economia|recess|petrobras|ouro|petr[oó]leo/i;
@@ -109,6 +160,7 @@ module.exports = async function handler(req, res) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Access-Control-Expose-Headers', 'X-Assistente-Provedor, X-Assistente-Reserva');
     res.setHeader('Vary', 'Origin');
   }
   res.setHeader('Cache-Control', 'no-store');
@@ -127,25 +179,73 @@ module.exports = async function handler(req, res) {
   } catch (e) {
     return res.status(400).json({ error: 'Pedido inválido.' });
   }
-  // Só texto, papéis alternados, últimas 16 mensagens, cada uma com até 4.000 caracteres.
-  // No Groq grátis o limite é de 8 mil tokens por minuto, então a conversa enviada é menor.
-  const groq = !ANTHROPIC_API_KEY;
-  const msgs = (Array.isArray(body.messages) ? body.messages : [])
+  const t0 = Date.now();
+  const modo = body.mode === 'det' ? 'det' : 'curta';
+  // Log estruturado para a Vercel: só números e nomes de provedor/modelo, nunca o texto da conversa ou do resumo.
+  const log = { ev: 'assistente', modo, tentativas: [], reserva: false };
+  const fim = (extra) => { try { console.log(JSON.stringify({ ...log, ...extra, ms: Date.now() - t0 })); } catch (e) { /* sem log */ } };
+
+  // Só texto, papéis alternados. No Groq grátis o limite é de poucos mil tokens por minuto, então tudo vai menor.
+  const groqPrincipal = !ANTHROPIC_API_KEY;
+  const lim = TETO[groqPrincipal ? 'groq' : 'claude'];
+  const brutas = (Array.isArray(body.messages) ? body.messages : [])
     .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
-    .slice(groq ? -8 : -16)
-    .map((m) => ({ role: m.role, content: m.content.slice(0, groq ? 2000 : 4000) }));
-  while (msgs.length && msgs[0].role !== 'user') msgs.shift();
+    .slice(-16);
+  const msgsClaude = compacta(brutas, TETO.claude.hist, 4000);
+  const msgsGroq = compacta(brutas, TETO.groq.hist, 2000);
+  const msgs = groqPrincipal ? msgsGroq : msgsClaude;
   if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return res.status(400).json({ error: 'Mande uma pergunta.' });
-  const contexto = typeof body.context === 'string' ? body.context.slice(0, groq ? 5000 : 8000) : '';
+  const ctxClaude = montaContexto(body, TETO.claude);
+  const ctxGroq = montaContexto(body, TETO.groq);
+  log.blocos = (groqPrincipal ? ctxGroq : ctxClaude).usados;
 
   const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'full' });
   const [cot, news] = await Promise.all([cripto(), noticias(msgs[msgs.length - 1].content)]);
-  const extra = `Hoje é ${hoje}.\n\n` + (cot ? `Cotações de criptomoedas agora (CoinGecko):\n${cot}\n\n` : '') + (news ? `${news}\n\n` : '') +
-    (contexto ? `Resumo dos números da pessoa, enviado pelo app:\n${contexto}` : 'A pessoa preferiu não enviar os números dela nesta conversa.');
+  const extra = (ctx, curto) => `Hoje é ${hoje}.\n\n` + (cot ? `Cotações de criptomoedas agora (CoinGecko):\n${cot}\n\n` : '') +
+    (news ? `${curto ? news.split('\n').slice(0, 5).join('\n') : news}\n\n` : '') +
+    (ctx.texto ? `Resumo dos números da pessoa, enviado pelo app (só as partes ligadas à pergunta):\n${ctx.texto}` : 'A pessoa preferiu não enviar os números dela nesta conversa.');
+  const estilo = modo === 'det'
+    ? '\n\nModo detalhado: pode explicar com mais profundidade, em até umas 400 palavras, com exemplos e números do resumo.'
+    : '\n\nModo curto: responda em até umas 120 palavras, direto ao ponto. Se a pessoa quiser mais, ela pede.';
 
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.setHeader('X-Accel-Buffering', 'no');
-  if (groq) return viaGroq(res, GROQ_API_KEY, SYSTEM + '\n\nVocê não tem busca na web: para notícias, use só as manchetes do resumo (quando houver) e cite a data. Manchete não é a notícia completa: não invente detalhes além dela.\n\n' + extra, msgs);
+
+  // Tenta os modelos do Groq em ordem (principal e reserva). Responde e devolve true quando um deles funciona.
+  const groqSys = SYSTEM + estilo + '\n\nVocê não tem busca na web: para notícias, use só as manchetes do resumo (quando houver) e cite a data. Manchete não é a notícia completa: não invente detalhes além dela.\n\n' + extra(ctxGroq, true);
+  const groqModelos = [process.env.GROQ_MODEL || 'openai/gpt-oss-120b', process.env.GROQ_FALLBACK_MODEL || 'llama-3.1-8b-instant'].filter((x, i, a) => a.indexOf(x) === i);
+  let ultimoGroq = null;
+  let primeiroGroq = null;
+  async function tentaGroq(reservaDesde) {
+    for (let i = 0; i < groqModelos.length; i++) {
+      const model = groqModelos[i];
+      const t = Date.now();
+      const r = await groqCall(GROQ_API_KEY, model, groqSys, msgsGroq, modo === 'det' ? 1800 : 700);
+      log.tentativas.push({ prov: 'groq', model, status: r.status, ms: Date.now() - t });
+      ultimoGroq = r.status;
+      if (primeiroGroq === null) primeiroGroq = r.status;
+      if (r.ok) {
+        const reserva = reservaDesde || i > 0;
+        log.reserva = reserva;
+        res.setHeader('X-Assistente-Provedor', `groq:${model}`);
+        if (reserva) res.setHeader('X-Assistente-Reserva', '1');
+        res.status(200);
+        res.end(r.txt + (r.finish === 'length' ? '\n\n(Resposta cortada por ser longa demais. Peça a versão detalhada se quiser mais.)' : ''));
+        fim({ ok: true, prov: 'groq', model, estIn: est(groqSys) + est(msgsGroq.map((m) => m.content).join('')), estOut: r.usage && r.usage.completion_tokens || est(r.txt), outChars: r.txt.length });
+        return true;
+      }
+      if (!retryable(r.status)) break; // chave recusada ou pedido inválido: outro modelo do Groq não resolve
+    }
+    return false;
+  }
+
+  if (groqPrincipal) {
+    if (await tentaGroq(false)) return;
+    fim({ ok: false, err: String(ultimoGroq) });
+    const m = ultimoGroq === 401 ? groqMsg(401)
+      : `Não consegui responder agora: ${groqMsg(primeiroGroq)}${groqModelos.length > 1 ? ', e o modelo reserva também não respondeu' : ''}. Espere um minuto ou comece uma conversa nova, que é menor.`;
+    return res.status(502).json({ error: m });
+  }
 
   const client = new Anthropic({ apiKey: ANTHROPIC_API_KEY });
   const model = process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5';
@@ -154,26 +254,34 @@ module.exports = async function handler(req, res) {
   const tools = process.env.ASSISTENTE_BUSCA === '0' ? [] : [{ type: 'web_search_20260318', name: 'web_search', max_uses: 3, user_location: { type: 'approximate', country: 'BR', timezone: 'America/Sao_Paulo' } }];
   const params = {
     model,
-    max_tokens: 16000,
+    max_tokens: modo === 'det' ? 16000 : 4000,
     ...fb,
     output_config: { effort: 'medium' },
-    system: [{ type: 'text', text: SYSTEM + (tools.length ? '\n\nVocê tem busca na web: use para notícias e fatos recentes.' : '\n\nVocê não tem busca na web nesta conversa.') }, { type: 'text', text: extra }],
+    system: [{ type: 'text', text: SYSTEM + estilo + (tools.length ? '\n\nVocê tem busca na web: use para notícias e fatos recentes.' : '\n\nVocê não tem busca na web nesta conversa.') }, { type: 'text', text: extra(ctxClaude, false) }],
     tools,
-    messages: msgs,
+    messages: msgsClaude,
   };
 
   let wrote = false;
+  let outChars = 0;
+  const tc = Date.now();
   try {
     // A busca na web roda no servidor da Anthropic; se ela pausar a resposta (pause_turn),
     // a conversa continua de onde parou, até 3 vezes.
+    let usage = null;
     for (let i = 0; i < 4; i++) {
       const stream = client.beta.messages.stream(params);
       stream.on('text', (t) => {
-        if (!wrote) res.status(200);
+        if (!wrote) {
+          res.setHeader('X-Assistente-Provedor', `claude:${model}`);
+          res.status(200);
+        }
         wrote = true;
+        outChars += t.length;
         res.write(t);
       });
       const msg = await stream.finalMessage();
+      usage = msg.usage || usage;
       if (msg.stop_reason === 'pause_turn') {
         params.messages = [...params.messages, { role: 'assistant', content: msg.content }];
         continue;
@@ -182,8 +290,12 @@ module.exports = async function handler(req, res) {
       else if (msg.stop_reason === 'max_tokens') res.write('\n\n(Resposta cortada por ser longa demais.)');
       break;
     }
+    log.tentativas.push({ prov: 'claude', model, status: 200, ms: Date.now() - tc });
+    fim({ ok: true, prov: 'claude', model, estIn: usage && usage.input_tokens || null, estOut: usage && usage.output_tokens || Math.ceil(outChars / 4), outChars });
     return res.end();
   } catch (e) {
+    const st = e && e.status ? e.status : 'rede';
+    log.tentativas.push({ prov: 'claude', model, status: st, ms: Date.now() - tc });
     let m = 'O assistente não respondeu agora. Tente de novo em instantes.';
     if (e instanceof Anthropic.AuthenticationError) m = 'A chave ANTHROPIC_API_KEY da Vercel foi recusada pela Anthropic. Confira se ela foi copiada inteira.';
     else if (e instanceof Anthropic.PermissionDeniedError) m = 'A chave da Anthropic não tem permissão para esse modelo.';
@@ -191,10 +303,15 @@ module.exports = async function handler(req, res) {
     else if (e instanceof Anthropic.BadRequestError && /credit|billing|balance/i.test(String(e.message))) m = 'A conta da Anthropic está sem créditos. Adicione créditos em platform.claude.com → Billing.';
     else if (e instanceof Anthropic.APIError) m = `A Anthropic respondeu com erro ${e.status || ''}. Tente de novo.`;
     if (wrote) {
+      fim({ ok: false, prov: 'claude', model, err: String(st), parcial: true });
       res.write('\n\n(' + m + ')');
       return res.end();
     }
-    return res.status(502).json({ error: m });
+    // Nada foi escrito ainda: com limite, sobrecarga, erro do servidor ou sem créditos, tenta o Groq como reserva.
+    const reservaOk = GROQ_API_KEY && (st === 429 || st === 529 || st === 'rede' || (typeof st === 'number' && st >= 500) || /credit|billing|balance/i.test(String(e && e.message)));
+    if (reservaOk && (await tentaGroq(true))) return;
+    fim({ ok: false, prov: 'claude', model, err: String(st) });
+    return res.status(502).json({ error: reservaOk ? `${m} O modelo reserva (Groq) também não respondeu.` : m });
   }
 };
 

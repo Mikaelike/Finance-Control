@@ -231,6 +231,12 @@ html.locked #lock>*{animation:vin .45s cubic-bezier(.2,.7,.2,1) both}#lock>:nth-
 .alr>button.x{flex:none;width:32px;height:32px;border-radius:8px;color:var(--muted);background:none;border:0}
 .kd{font-size:11px;color:var(--muted);line-height:1.35}
 .ibtn[aria-pressed="true"]{color:var(--accent)}
+/* Bloco D: assistente */
+.chMeta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-4px 0 2px 4px;font-size:11px;color:var(--muted)}
+.chMeta>span{flex:1 1 auto}.chMeta .link{font-size:11px;padding:2px 0}
+.fbb{width:30px;height:28px;border-radius:8px;background:none;border:1px solid transparent;font-size:14px;opacity:.55}
+.fbb[aria-pressed="true"]{opacity:1;border-color:var(--border);background:var(--surface2)}
+.askb{display:inline-block;margin-top:6px;padding:5px 10px;font-size:12px;border-radius:99px;background:var(--surface2);border:1px solid var(--border);color:var(--text)}
 #report{display:none}
 @media print{
   @page{margin:14mm}
@@ -390,8 +396,9 @@ try{if(localStorage.getItem('controle-fin-lock'))document.documentElement.classL
   <section class="view stack" id="v-assistente">
     <div class="card" style="padding:12px 14px">
       <div class="between"><h2 class="h2" style="margin:0">💬 Assistente</h2><button class="btn2" id="chNew" style="padding:6px 12px;font-size:13px">Nova conversa</button></div>
-      <label class="row lbl" style="margin-top:8px;gap:6px"><input type="checkbox" id="chCtx"> Usar meus números nas respostas</label>
-      <details id="chSee" class="lbl" style="margin-top:4px"><summary>O que é enviado à IA</summary><p style="margin:6px 0 0">Sua pergunta, a conversa e o resumo abaixo vão para o servidor de IA (Groq, ou Claude se configurado). A lista de lançamentos, nomes de bancos e senhas não são enviados. Para as notícias, vai ao Google só o assunto da pergunta.</p><pre id="chCtxTxt" style="white-space:pre-wrap;font:12px/1.4 ui-monospace,monospace;background:var(--surface2);padding:8px;border-radius:8px;margin:6px 0 0"></pre></details>
+      <div class="between" style="margin-top:8px;flex-wrap:wrap"><label class="row lbl" style="gap:6px"><input type="checkbox" id="chCtx"> Usar meus números nas respostas</label>
+        <div class="row" id="chMode" role="group" aria-label="Tamanho da resposta"><button class="pill" type="button" data-chm="curta">Curta</button><button class="pill" type="button" data-chm="det">Detalhada</button></div></div>
+      <details id="chSee" class="lbl" style="margin-top:4px"><summary>O que é enviado à IA</summary><p style="margin:6px 0 0">Sua pergunta, a conversa e só os blocos do resumo que a pergunta precisa vão para o servidor de IA (Groq, ou Claude se configurado). A lista de lançamentos, nomes de bancos e de cartões e senhas não são enviados. Para as notícias, vai ao Google só o assunto da pergunta.</p><pre id="chCtxTxt" style="white-space:pre-wrap;font:12px/1.4 ui-monospace,monospace;background:var(--surface2);padding:8px;border-radius:8px;margin:6px 0 0"></pre></details>
       <div id="chSetup" hidden style="margin-top:10px;background:var(--surface2);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.45">
         <b>Para ligar o assistente (grátis):</b>
         <ol style="margin:6px 0 0;padding-left:18px">
@@ -402,6 +409,7 @@ try{if(localStorage.getItem('controle-fin-lock'))document.documentElement.classL
         <p style="margin:6px 0 0;color:var(--muted)">Opcional: com <b>ANTHROPIC_API_KEY</b> (paga, centavos por pergunta) o assistente passa a usar o Claude e busca notícias na web.</p>
       </div>
     </div>
+    <div id="chLong" class="alr" hidden><span id="chLongTxt" style="flex:1"></span><button class="btn2" type="button" id="chLongNew" style="padding:6px 10px;font-size:13px;flex:none">Nova conversa</button></div>
     <div id="chMsgs" class="chMsgs"></div>
     <div class="chBar"><textarea id="chIn" class="inp" rows="1" placeholder="Pergunte algo…" aria-label="Sua pergunta"></textarea><button class="btn" id="chSend" aria-label="Enviar">➤</button></div>
     <p class="lbl" style="padding:0 4px;margin:0">Respostas geradas por IA podem errar. É orientação educativa, não recomendação individual de investimento.</p>
@@ -677,7 +685,8 @@ function alerts(M,m){const L=[],ym=ymKey(),now=new Date(),cur=`${now.getFullYear
   ofBanks().filter(b=>/LOGIN_ERROR|OUTDATED|WAITING_USER_INPUT/.test(b.status||'')).forEach(b=>L.push({k:`${cur}|bank|${b.id}`,lv:'warn',t:`🏦 ${b.accounts&&b.accounts.length?b.accounts[0]:b.name||'Um banco'} precisa reconectar.`,go:'bank'}));
   const D=alGet();return L.filter(a=>!(D[a.k.split('|')[0]]||[]).includes(a.k))}
 function alertsCard(M,m){const box=$('#alerts'),L=alerts(M,m);box.hidden=!L.length;
-  box.innerHTML=L.map(a=>`<div class="alr ${a.lv==='neg'?'neg':''}"><button class="go" type="button" data-alg="${esc(a.go)}" data-alv="${esc(a.v||'')}">${esc(a.t)}</button><button class="x" type="button" data-alx="${esc(a.k)}" aria-label="Dispensar este alerta até o mês que vem">✕</button></div>`).join('')}
+  const ask=a=>a.go==='cat'?`Por que gastei tanto com ${a.v} em ${MES[S.month].toLowerCase()}?`:a.go==='flow'?'Como evitar fechar o mês no vermelho?':'';
+  box.innerHTML=L.map(a=>`<div class="alr ${a.lv==='neg'?'neg':''}"><button class="go" type="button" data-alg="${esc(a.go)}" data-alv="${esc(a.v||'')}">${esc(a.t)}</button>${ask(a)?`<button class="x" type="button" data-ask="${esc(ask(a))}" aria-label="Perguntar ao assistente sobre este alerta">💬</button>`:''}<button class="x" type="button" data-alx="${esc(a.k)}" aria-label="Dispensar este alerta até o mês que vem">✕</button></div>`).join('')}
 $('#alerts').addEventListener('click',e=>{const x=e.target.closest('[data-alx]'),g=e.target.closest('[data-alg]');
   if(x){const D=alGet(),k=x.dataset.alx,ym=k.split('|')[0];D[ym]=[...new Set([...(D[ym]||[]),k])];Object.keys(D).sort().slice(0,-6).forEach(o=>delete D[o]);localStorage.setItem(AL_KEY,JSON.stringify(D));alertsCard(calc(),calc()[S.month]);return}
   if(!g)return;const w=g.dataset.alg;
@@ -1121,7 +1130,8 @@ function analise(M,m){
   const cav=c=>av(x=>sum(x.tx.filter(t=>t.t==='out'&&t.c===c&&real(t)),t=>t.v)),cm=c=>sum(m.tx.filter(t=>t.t==='out'&&t.c===c&&real(t)),t=>t.v);
   const up=CATS.out.map(c=>[c,cm(c),cav(c)]).filter(x=>x[2]>0&&x[1]>x[2]*1.1&&x[1]-x[2]>30).sort((a,b)=>(b[1]-b[2])-(a[1]-a[2])).slice(0,3);
   if(up.length&&m.tx.length)add('warn',isCur?'Já passou da média':'Acima da média',up.length===1?'1 categoria':up.length+' categorias',`Em ${MES[S.month]}, comparado com a média mensal:`,
-    up.map(x=>`<button class="irow" data-cat="${x[0]}"><span>${ICO[x[0]]||''} ${x[0]}</span><span class="num"><b class="neg">${BRL(x[1])}</b> <small>média ${BRL(x[2])}</small></span></button>`).join(''));
+    up.map(x=>`<button class="irow" data-cat="${x[0]}"><span>${ICO[x[0]]||''} ${x[0]}</span><span class="num"><b class="neg">${BRL(x[1])}</b> <small>média ${BRL(x[2])}</small></span></button>`).join('')+
+    `<button class="askb" type="button" data-ask="${esc(`O que explica o aumento em ${up[0][0]} em ${MES[S.month].toLowerCase()}? Gastei ${BRLr(up[0][1])} e a média é ${BRLr(up[0][2])}.`)}">💬 Perguntar ao assistente sobre ${esc(up[0][0])}</button>`);
   // 4. Para onde vai o dinheiro
   const cs=CATS.out.map((c,i)=>[c,cav(c),PAL[i]]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]),tt=sum(cs,x=>x[1]);
   if(tt){const vag=cs.filter(x=>x[0]==='Pix/Transferências'||x[0]==='Outros gastos'),vp=sum(vag,x=>x[1])/tt*100;
@@ -1268,49 +1278,104 @@ function simRun(){const out=$('#smOut'),T=num($('#smT').value),H=Math.max(0,num(
     `<p class="lbl" style="margin:6px 0 0">Você aplica ${BRL(res.put)} e o rendimento soma cerca de ${BRL(Math.max(0,res.b-res.put))}${k==='cdi'?` (CDI de ${pc(cdi)}${SIM.cdi==null?', estimado':''}, menos 15% de IR)`:k==='ipca'?` (IPCA + ${pc(o.real,1)}, menos 15% de IR, em valores de hoje)`:''}.</p>`}
 ['smT','smH','smA'].forEach(i=>$('#'+i).addEventListener('input',simRun));$('#smR').onchange=simRun;
 // ===== Assistente de IA: conversa via api/assistente (Groq grátis ou Claude) =====
-const CH_KEY='controle-fin-chat';let chBusy=false;
-const chGet=()=>{try{const c=JSON.parse(localStorage.getItem(CH_KEY))||{};return{msgs:Array.isArray(c.msgs)?c.msgs:[],ctx:c.ctx!==false}}catch(e){return{msgs:[],ctx:true}}};
-const chPut=c=>localStorage.setItem(CH_KEY,JSON.stringify({msgs:c.msgs.slice(-40),ctx:c.ctx}));
+const CH_KEY='controle-fin-chat',CHC_KEY='controle-fin-ia-cache',CHF_KEY='controle-fin-ia-fb';let chBusy=false;
+const chGet=()=>{try{const c=JSON.parse(localStorage.getItem(CH_KEY))||{};return{msgs:Array.isArray(c.msgs)?c.msgs:[],ctx:c.ctx!==false,mode:c.mode==='det'?'det':'curta'}}catch(e){return{msgs:[],ctx:true,mode:'curta'}}};
+const chPut=c=>{try{localStorage.setItem(CH_KEY,JSON.stringify({msgs:c.msgs.slice(-40),ctx:c.ctx,mode:c.mode}))}catch(e){}};
 const chMd=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').split(/\n{2,}/).map(p=>{let o='',ul=[];const fl=()=>{if(ul.length)o+='<ul>'+ul.map(x=>'<li>'+x+'</li>').join('')+'</ul>';ul=[]};
   p.split('\n').forEach(l=>{const m=l.match(/^\s*(?:[-•*]|\d+[.)])\s+(.*)/);if(m)ul.push(m[1]);else if(l.trim()){fl();o+=(o&&!o.endsWith('</ul>')?'<br>':'')+l}});fl();return o.startsWith('<ul>')?o:'<p>'+o.replace(/<ul>/,'</p><ul>').replace(/<\/ul>(?!$)/g,'</ul><p>')+(o.endsWith('</ul>')?'':'</p>')}).join('').replace(/<p><\/p>/g,'');
-// Resumo dos números que vai junto com a pergunta (nunca a lista de lançamentos).
-function chCtx(){const M=calc(),m=M[S.month],g=m.g,st=stats(M),d=(mkGet().data)||{},F=d.focus||{},L=[],ano=new Date().getFullYear(),B=v=>BRL(v);
-  L.push(`Mês aberto no app: ${MES[S.month]} de ${S.year}.`);
-  if(st){L.push(`Médias por mês de ${st.per} (${st.n} meses fechados, sem transferências entre contas próprias): entradas ${B(st.inc)}, saídas ${B(st.exp)}, sobra ${B(st.sur)} (${st.pct.toFixed(0)}% das entradas).${st.core?` Salário + VR/VT: ${B(st.core)}.`:''}`);
-    const cs=CATS.out.map(c=>[c,st.av(x=>st.sum(x.tx.filter(t=>t.t==='out'&&t.c===c&&st.real(t)),t=>t.v))]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,7);
-    if(cs.length)L.push('Gasto médio por categoria: '+cs.map(x=>`${x[0]} ${B(x[1])}`).join('; ')+'.');
-    L.push(`Reserva de emergência (conta + caixinha): ${B(m.fin+g.cx)}, cerca de ${st.exp?((m.fin+g.cx)/st.exp).toFixed(1):'?'} meses de gastos.`)}
-  const sm=t=>m.tx.filter(x=>x.t===t).reduce((s,x)=>s+x.v,0),cm=CATS.out.map(c=>[c,sumOut(m.tx,c)]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,5);
-  L.push(`${MES[S.month]} até agora: entradas ${B(sm('in'))}, saídas ${B(sm('out'))}${cm.length?' (maiores: '+cm.map(x=>`${x[0]} ${B(x[1])}`).join(', ')+')':''}.`);
-  L.push(`Patrimônio no fim de ${MES[S.month]}: conta ${B(m.fin)}, caixinha/renda fixa ${B(g.cx)}, Tesouro Direto ${B(g.tes)}, ações ${B(g.acoes)}; total ${B(m.fin+g.cx+g.tes+g.acoes)}.`);
-  const yr=M.reduce((s,x)=>({inv:s.inv+x.inv,res:s.res+x.res}),{inv:0,res:0});L.push(`No ano: aportes ${B(yr.inv)}, resgates ${B(yr.res)}.`);
-  const pf=(PERF[localStorage.getItem('controle-fin-perfil')]||PERF.mod)[0];L.push(`Perfil de investidor escolhido no app: ${pf}.`);
-  if(d.selic){const fs=F['selic'+(ano+1)];L.push(`Indicadores do Banco Central (até ${d.cdi?d.cdi.d:''}): Selic ${pc(d.selic.v)}, CDI ${pc(d.cdi&&d.cdi.v)}, IPCA 12 meses ${pc(d.ipca12&&d.ipca12.v)}${d.dolar?`, dólar ${B(d.dolar.v)}`:''}${fs?`, Selic esperada no fim de ${ano+1}: ${pc(fs.v)}`:''}.`)}
-  return L.join('\n')}
-const CH_SUG=['Como está minha reserva de emergência?','Vale a pena colocar uma parte em Bitcoin?','Onde posso cortar gastos?','O que a Selic de hoje muda para mim?'];
+// ---- Bloco D: contexto em blocos, escolhidos pela intenção da pergunta ----
+// Valores reais (o modo privacidade só esconde na tela). Nunca vai a lista de lançamentos, nomes de bancos ou de cartões.
+const BRLr=v=>(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const CH_BLK={resumo:'Resumo do mês',categorias:'Categorias e orçamento',patrimonio:'Patrimônio e investimentos',indicadores:'Indicadores do Banco Central',anomalias:'Desvios do mês',fluxo:'Fluxo previsto e metas'};
+function chBlocks(){const M=calc(),m=M[S.month],g=m.g,st=stats(M),d=(mkGet().data)||{},F=d.focus||{},ano=new Date().getFullYear(),B=BRLr,O={};
+  const sm=t=>m.tx.filter(x=>x.t===t).reduce((s,x)=>s+x.v,0),yr=M.reduce((s,x)=>({inv:s.inv+x.inv,res:s.res+x.res}),{inv:0,res:0});
+  O.resumo=[`Mês aberto no app: ${MES[S.month]} de ${S.year}.`,`${MES[S.month]} até agora: entradas ${B(sm('in'))}, saídas ${B(sm('out'))}, sobra ${B(sm('in')-sm('out'))}.`,
+    st?`Médias por mês de ${st.per} (${st.n} meses fechados, sem transferências entre contas próprias): entradas ${B(st.inc)}, saídas ${B(st.exp)}, sobra ${B(st.sur)} (${st.pct.toFixed(0)}% das entradas).${st.core?` Salário + VR/VT: ${B(st.core)}.`:''}`:'Ainda não há meses fechados para calcular médias.',
+    `No ano: aportes ${B(yr.inv)}, resgates ${B(yr.res)}.`].join('\n');
+  const cm=CATS.out.map(c=>[c,sumOut(m.tx,c)]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,6),L=[];
+  if(cm.length)L.push(`Maiores saídas de ${MES[S.month]}: `+cm.map(x=>`${x[0]} ${B(x[1])}`).join('; ')+'.');
+  if(st){const cs=CATS.out.map(c=>[c,st.av(x=>st.sum(x.tx.filter(t=>t.t==='out'&&t.c===c&&st.real(t)),t=>t.v))]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,7);if(cs.length)L.push('Gasto médio por categoria: '+cs.map(x=>`${x[0]} ${B(x[1])}`).join('; ')+'.')}
+  const lim=CATS.out.filter(c=>limOf(c)>0).map(c=>`${c} ${B(sumOut(m.tx,c))} de ${B(limOf(c))}`);if(lim.length)L.push(`Orçamento de ${MES[S.month]} (gasto de limite): ${lim.join('; ')}.`);
+  if(L.length)O.categorias=L.join('\n');
+  const pf=(PERF[localStorage.getItem('controle-fin-perfil')]||PERF.mod)[0];
+  O.patrimonio=`Patrimônio no fim de ${MES[S.month]}: conta ${B(m.fin)}, caixinha/renda fixa ${B(g.cx)}, Tesouro Direto ${B(g.tes)}, ações ${B(g.acoes)}; total ${B(m.fin+g.cx+g.tes+g.acoes)}.`+
+    (st?`\nReserva de emergência (conta + caixinha): ${B(m.fin+g.cx)}, cerca de ${st.exp?((m.fin+g.cx)/st.exp).toFixed(1):'?'} meses de gastos.`:'')+`\nPerfil de investidor escolhido no app: ${pf}.`;
+  if(d.selic){const fs=F['selic'+(ano+1)];O.indicadores=`Indicadores do Banco Central (até ${d.cdi?d.cdi.d:''}): Selic ${pc(d.selic.v)}, CDI ${pc(d.cdi&&d.cdi.v)}, IPCA 12 meses ${pc(d.ipca12&&d.ipca12.v)}${d.dolar?`, dólar ${B(d.dolar.v)}`:''}${fs?`, Selic esperada no fim de ${ano+1}: ${pc(fs.v)}`:''}.`}
+  const A=[];if(st){const cav=c=>st.av(x=>st.sum(x.tx.filter(t=>t.t==='out'&&t.c===c&&st.real(t)),t=>t.v));
+    CATS.out.map(c=>[c,sumOut(m.tx,c),cav(c)]).filter(x=>x[2]>0&&x[1]>x[2]*1.1&&x[1]-x[2]>30).sort((a,b)=>(b[1]-b[2])-(a[1]-a[2])).slice(0,4).forEach(x=>A.push(`${x[0]}: ${B(x[1])} no mês, média ${B(x[2])} (${fmtPct(pct(x[1],x[2]))}).`));
+    const so=sm('in')-sm('out');if(sm('in')&&st.sur>0&&so<st.sur*.7)A.push(`Sobra do mês (${B(so)}) abaixo da média (${B(st.sur)}).`)}
+  CATS.out.forEach(c=>{const l=limOf(c);if(l&&sumOut(m.tx,c)>=l*.85)A.push(`${c} usou ${(sumOut(m.tx,c)/l*100).toFixed(0)}% do limite.`)});
+  if(A.length)O.anomalias=A.join('\n');
+  const f=flowData(M,m),G=(S.goals||[]).map(gl=>`${gl.name}: ${B(goalVal(gl,m))} de ${B(gl.target)}${gl.due?` até ${gl.due.slice(5)}/${gl.due.slice(0,4)}`:''}`);
+  if(f||G.length)O.fluxo=[f?`Previsão para o fim de ${MES[S.month]}: saldo em conta ${B(f.fim)} (hoje ${B(f.cash)}, entradas previstas ${B(f.ent)}, saídas e faturas previstas ${B(f.sai)}).`:'',G.length?'Metas: '+G.join('; ')+'.':''].filter(Boolean).join('\n');
+  return O}
+// Intenção da pergunta (texto sem acento) -> blocos extras além do resumo.
+const CH_INT=[[/invest|selic|cdi|ipca|tesouro|cdb|lci|lca|acao|acoes|fii|etf|bitcoin|btc|cripto|dolar|juros|rend|aplic|poupanc|caixinha|carteira|perfil|patrimon/,['patrimonio','indicadores']],
+  [/gast|cort|econom|categor|despes|compr|mercado|aliment|transporte|lazer|assinat|orcamento|limite|estour|media|anomal|desvio|aument|caiu|caindo|sobra/,['categorias','anomalias']],
+  [/reserva|emergenc|guard|poupar|meta|objetivo|prazo|juntar/,['patrimonio','fluxo']],
+  [/fatura|cartao|fluxo|saldo|fim do mes|pagar|venc|vermelho|negativ/,['fluxo','anomalias']]];
+function chPick(q){const n=norm(q),s=new Set(['resumo']);CH_INT.forEach(([r,b])=>{if(r.test(n))b.forEach(x=>s.add(x))});if(s.size===1)['categorias','patrimonio'].forEach(x=>s.add(x));return[...s]}
+function chCtxFor(q){const all=chBlocks(),k=chPick(q).filter(x=>all[x]),o={};k.forEach(x=>o[x]=all[x]);return o}
+const chCtxTxt=o=>Object.entries(o).map(([k,v])=>`[${CH_BLK[k]}]\n${v}`).join('\n\n');
+// Compatível com a versão anterior: o texto com todos os blocos.
+function chCtx(){return chCtxTxt(chBlocks())}
+// ---- cache das respostas do dia (só a 1ª pergunta de cada conversa) ----
+const hashS=s=>{let h=5381;for(let i=0;i<s.length;i++)h=((h*33)^s.charCodeAt(i))>>>0;return h.toString(36)};
+const chSig=()=>hashS(JSON.stringify(S.tx))+'.'+(ofCfg().last||0);
+function chCacheGet(){try{const c=JSON.parse(localStorage.getItem(CHC_KEY))||{};return c.day===todayIso()&&c.sig===chSig()&&c.items?c:{day:todayIso(),sig:chSig(),items:{}}}catch(e){return{day:todayIso(),sig:chSig(),items:{}}}}
+const chCacheKey=(q,mode,ctx)=>hashS(norm(q)+'|'+mode+'|'+JSON.stringify(ctx));
+function chCachePut(k,v){const c=chCacheGet();c.items[k]=v;const ks=Object.keys(c.items);if(ks.length>30)delete c.items[ks[0]];try{localStorage.setItem(CHC_KEY,JSON.stringify(c))}catch(e){}}
+// ---- sugestões a partir dos alertas do mês ----
+function chSug(){const M=calc(),m=M[S.month],st=stats(M),out=[],seen=new Set(),add=t=>{if(!seen.has(t)&&out.length<4){seen.add(t);out.push(t)}};
+  try{alerts(M,m).forEach(a=>{if(a.go==='cat')add(`Por que gastei tanto com ${a.v} em ${MES[S.month].toLowerCase()}?`);else if(a.go==='flow')add('Como evitar fechar o mês no vermelho?')})}catch(e){}
+  if(st){const cav=c=>st.av(x=>st.sum(x.tx.filter(t=>t.t==='out'&&t.c===c&&st.real(t)),t=>t.v));const up=CATS.out.map(c=>[c,sumOut(m.tx,c),cav(c)]).filter(x=>x[2]>0&&x[1]>x[2]*1.1&&x[1]-x[2]>30).sort((a,b)=>(b[1]-b[2])-(a[1]-a[2]));
+    if(up[0])add(`O que explica o aumento em ${up[0][0]} este mês?`);const so=m.in-m.out;if(m.in&&st.sur>0&&so<st.sur*.7)add('Por que minha sobra caiu este mês?')}
+  CH_SUG.forEach(add);return out}
+const CH_SUG=['Como está minha reserva de emergência?','Onde posso cortar gastos?','O que a Selic de hoje muda para mim?','Vale a pena colocar uma parte em Bitcoin?'];
+const chTok=c=>Math.round(c.msgs.reduce((a,x)=>a+String(x.content).length,0)/4);
 function chRender(){const c=chGet(),tok=ofCfg().tok,box=$('#chMsgs');
   $('#chSetup').hidden=!!tok;$('#chCtx').checked=c.ctx;
-  box.innerHTML=c.msgs.length?c.msgs.map(x=>`<div class="bub ${x.role==='user'?'me':'ai'}${x.err?' err':''}">${x.role==='user'?esc(x.content).replace(/\n/g,'<br>'):chMd(x.content)}</div>`).join(''):
-    `<div class="chEmpty"><div style="font-size:34px">💬</div><p>Pergunte sobre seus gastos, sua reserva, investimentos, Bitcoin ou o cenário econômico.</p><div class="chips" style="justify-content:center;flex-wrap:wrap">${CH_SUG.map(s=>`<button class="pill" data-sug="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>`;
+  document.querySelectorAll('#chMode [data-chm]').forEach(b=>{const on=b.dataset.chm===c.mode;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
+  let lastQ='';box.innerHTML=c.msgs.length?c.msgs.map((x,i)=>{if(x.role==='user'){lastQ=x.content;return`<div class="bub me">${esc(x.content).replace(/\n/g,'<br>')}</div>`}
+    const meta=[x.cache?'⚡ resposta guardada de hoje':'',x.res?`modelo reserva${x.prov?' ('+esc(x.prov.split(':').pop())+')':''}, porque o principal não respondeu`:''].filter(Boolean).join(' · ');
+    return`<div class="bub ai${x.err?' err':''}">${chMd(x.content)}</div>`+(x.err?'':`<div class="chMeta">${meta?`<span>${meta}</span>`:''}${x.cache?`<button class="link" type="button" data-rerun="${i}">Perguntar de novo</button>`:''}<button class="fbb" type="button" data-fb="${i}" data-v="1" aria-pressed="${x.fb===1}" aria-label="Resposta útil">👍</button><button class="fbb" type="button" data-fb="${i}" data-v="-1" aria-pressed="${x.fb===-1}" aria-label="Resposta não ajudou">👎</button></div>`)}).join(''):
+    `<div class="chEmpty"><div style="font-size:34px">💬</div><p>Pergunte sobre seus gastos, sua reserva, investimentos, Bitcoin ou o cenário econômico.</p><div class="chips" style="justify-content:center;flex-wrap:wrap">${chSug().map(s=>`<button class="pill" data-sug="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>`;
   box.querySelectorAll('[data-sug]').forEach(b=>b.onclick=()=>{$('#chIn').value=b.dataset.sug;chSend()});
+  const t=chTok(c),long=t>2500||c.msgs.length>12;$('#chLong').hidden=!long;if(long)$('#chLongTxt').textContent=`Conversa longa (cerca de ${(t/1000).toFixed(1).replace('.',',')} mil tokens). Uma conversa nova gasta menos e evita o limite do Groq.`;
   $('#chSend').disabled=chBusy;$('#chNew').hidden=!c.msgs.length}
-async function chSend(){const inp=$('#chIn'),q=inp.value.trim();if(!q||chBusy)return;const tok=ofCfg().tok;if(!tok){chRender();return}
-  const c=chGet();c.msgs=c.msgs.filter(x=>!x.err);c.msgs.push({role:'user',content:q});chPut(c);inp.value='';inp.style.height='';chBusy=true;chRender();
+$('#chMsgs').addEventListener('click',e=>{const f=e.target.closest('[data-fb]'),r=e.target.closest('[data-rerun]');const c=chGet();
+  if(f){const i=+f.dataset.fb,v=+f.dataset.v,x=c.msgs[i];if(!x)return;x.fb=x.fb===v?0:v;chPut(c);
+    try{const L=JSON.parse(localStorage.getItem(CHF_KEY))||[];L.push({t:Date.now(),fb:x.fb,mode:x.mode||c.mode,prov:x.prov||'',blocks:x.blocks||[],res:!!x.res,len:String(x.content).length});localStorage.setItem(CHF_KEY,JSON.stringify(L.slice(-200)))}catch(e){}
+    chRender();if(x.fb)toast('Obrigado! Isso ajuda a ajustar as respostas.');return}
+  if(r){const i=+r.dataset.rerun,q=c.msgs[i-1]&&c.msgs[i-1].content;if(!q)return;c.msgs=c.msgs.slice(0,i-1);chPut(c);$('#chIn').value=q;chSend({force:true})}});
+async function chSend(o){const inp=$('#chIn'),q=inp.value.trim();if(!q||chBusy)return;const tok=ofCfg().tok;if(!tok){chRender();return}
+  const c=chGet();c.msgs=c.msgs.filter(x=>!x.err);const first=!c.msgs.length,ctx=c.ctx?chCtxFor(q):{},blocks=Object.keys(ctx),ck=chCacheKey(q,c.mode,ctx);
+  c.msgs.push({role:'user',content:q});chPut(c);inp.value='';inp.style.height='';
+  if(first&&!(o&&o.force)){const hit=chCacheGet().items[ck];if(hit){c.msgs.push({role:'assistant',content:hit.txt,prov:hit.prov,res:hit.res,cache:1,mode:c.mode,blocks});chPut(c);chRender();$('#chMsgs').lastElementChild?.scrollIntoView({block:'end'});return}}
+  chBusy=true;chRender();
   const box=$('#chMsgs'),bub=document.createElement('div');bub.className='bub ai';bub.innerHTML='<span class="dots"><i></i><i></i><i></i></span>';box.appendChild(bub);bub.scrollIntoView({block:'end'});
-  let txt='',err='';
+  let txt='',err='',prov='',res=false;
   try{const r=await fetch(ofUrl().replace(/pluggy-sync[^/]*$/,'assistente'),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},
-      body:JSON.stringify({messages:c.msgs.map(x=>({role:x.role,content:x.content})),context:c.ctx?chCtx():''})});
+      body:JSON.stringify({messages:c.msgs.map(x=>({role:x.role,content:x.content})),blocks:ctx,mode:c.mode})});
     if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.error||(r.status===404?'A função do assistente ainda não está publicada na Vercel (faça o Sync fork).':'Erro '+r.status))}
+    prov=r.headers.get('X-Assistente-Provedor')||'';res=r.headers.get('X-Assistente-Reserva')==='1';
     const rd=r.body.getReader(),dec=new TextDecoder();for(;;){const {done,value}=await rd.read();if(done)break;txt+=dec.decode(value,{stream:true});bub.innerHTML=chMd(txt);bub.scrollIntoView({block:'end'})}
     if(!txt.trim())throw new Error('A resposta veio vazia. Tente de novo.')}
   catch(e){err=e.message==='Failed to fetch'?'Sem conexão com o servidor. Confira a internet e tente de novo.':String(e.message||e)}
-  chBusy=false;const c2=chGet();c2.msgs.push(err?{role:'assistant',content:'⚠️ '+err,err:1}:{role:'assistant',content:txt});chPut(c2);chRender();$('#chMsgs').lastElementChild?.scrollIntoView({block:'end'})}
-$('#chSend').onclick=chSend;
+  chBusy=false;const c2=chGet();c2.msgs.push(err?{role:'assistant',content:'⚠️ '+err,err:1}:{role:'assistant',content:txt,prov,res,mode:c.mode,blocks});chPut(c2);
+  if(!err&&first)chCachePut(ck,{txt,prov,res,t:Date.now()});
+  chRender();$('#chMsgs').lastElementChild?.scrollIntoView({block:'end'})}
+// Abre o assistente já perguntando (alertas, desvios da Análise).
+function chAsk(q){location.hash='assistente';const c=chGet();c.msgs=c.msgs.filter(x=>!x.err);chPut(c);setTimeout(()=>{$('#chIn').value=q;chSend()},60)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ask]');if(b){e.preventDefault();chAsk(b.dataset.ask)}});
+$('#chSend').onclick=()=>chSend();
 $('#chIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!matchMedia('(pointer:coarse)').matches){e.preventDefault();chSend()}});
 $('#chIn').addEventListener('input',e=>{const t=e.target;t.style.height='';t.style.height=Math.min(140,t.scrollHeight)+'px'});
 $('#chCtx').onchange=e=>{const c=chGet();c.ctx=e.target.checked;chPut(c)};
-$('#chNew').onclick=()=>{const c=chGet();c.msgs=[];chPut(c);chRender()};
-$('#chSee').addEventListener('toggle',e=>{if(e.target.open)$('#chCtxTxt').textContent=chCtx()});
+$('#chMode').onclick=e=>{const b=e.target.closest('[data-chm]');if(!b)return;const c=chGet();c.mode=b.dataset.chm;chPut(c);chRender()};
+const chNew=()=>{const c=chGet();c.msgs=[];chPut(c);chRender()};$('#chNew').onclick=chNew;$('#chLongNew').onclick=chNew;
+$('#chSee').addEventListener('toggle',e=>{if(!e.target.open)return;const q=$('#chIn').value.trim(),o=q?chCtxFor(q):chBlocks();
+  $('#chCtxTxt').textContent=(q?'Para a pergunta digitada, vão estes blocos:\n\n':'Todos os blocos (cada pergunta leva só os que precisa):\n\n')+chCtxTxt(o)});
 $('#bChat').onclick=()=>{location.hash='assistente'};
 function extra(M,m){analise(M,m);yoy(M);
   const mt=S.meta||{},ym=ymKey(),mo=(S.metaM||{})[ym]||{},mn=`${MES[S.month].toLowerCase()} de ${S.year}`;
