@@ -23,6 +23,16 @@ function instOf(md) {
   return of > 1 && n >= 1 && n <= of ? { inst: { n, of } } : {};
 }
 
+// Alguns bancos mandam todas as parcelas com a data da compra. Nesse caso a parcela n cai n-1 meses
+// depois; sem isso, a compra inteira ficaria somada em um mês só.
+function dateOf(t) {
+  const date = String(t.date).slice(0, 10), md = t.creditCardMetadata || {}, { inst } = instOf(md);
+  if (!inst || inst.n < 2 || String(md.purchaseDate || '').slice(0, 10) !== date) return { date };
+  const [y, m, d] = date.split('-').map(Number), k = m - 1 + inst.n - 1;
+  const last = new Date(Date.UTC(y, k + 1, 0)).getUTCDate();
+  return { date: new Date(Date.UTC(y, k, Math.min(d, last))).toISOString().slice(0, 10), bought: date };
+}
+
 function sameSecret(a, b) {
   const x = crypto.createHash('sha256').update(String(a)).digest();
   const y = crypto.createHash('sha256').update(String(b)).digest();
@@ -115,8 +125,19 @@ module.exports = async function handler(req, res) {
         for (const a of acc.results || []) {
           // Cartão: dia de fechamento e de vencimento da fatura atual, quando o banco informa.
           const cd = a.type === 'CREDIT' && a.creditData ? a.creditData : null;
+          // Faturas fechadas, uma por mês. No Open Finance o saldo do cartão é o limite usado (soma
+          // todas as faturas e parcelas futuras), então é daqui que sai o valor de cada mês.
+          let bills = [];
+          if (a.type === 'CREDIT') {
+            try {
+              const b = await pluggy(`/bills?accountId=${encodeURIComponent(a.id)}`, apiKey);
+              bills = (b.results || []).filter((x) => x.id && /^\d{4}-\d{2}-\d{2}/.test(String(x.dueDate)))
+                .map((x) => ({ id: x.id, due: String(x.dueDate).slice(0, 10), total: Number(x.totalAmount) || 0 }))
+                .sort((x, y) => x.due.localeCompare(y.due)).slice(-24);
+            } catch (e) { /* o banco não informa faturas: o app separa pelo dia de fechamento */ }
+          }
           accounts.push({ id: a.id, itemId, name: a.marketingName || a.name, type: a.type, subtype: a.subtype || '', balance: Number(a.balance) || 0,
-            ...(cd ? { closeDay: dayOf(cd.balanceCloseDate), dueDay: dayOf(cd.balanceDueDate) } : {}) });
+            ...(cd ? { closeDay: dayOf(cd.balanceCloseDate), dueDay: dayOf(cd.balanceDueDate) } : {}), ...(bills.length ? { bills } : {}) });
           let qs = `?accountId=${encodeURIComponent(a.id)}&dateFrom=${from}` + (to ? `&dateTo=${to}` : '');
           for (let guard = 0; qs && guard < 50; guard++) {
             const page = await pluggy(`/v2/transactions${qs}`, apiKey);
@@ -128,7 +149,7 @@ module.exports = async function handler(req, res) {
                 : t.type === 'CREDIT' ? 'in' : t.type === 'DEBIT' ? 'out' : amt < 0 ? 'out' : 'in';
               out.push({
                 id: t.id,
-                date: String(t.date).slice(0, 10),
+                ...dateOf(t),
                 description: t.description || t.descriptionRaw || '',
                 amount: Math.abs(amt),
                 flow,
@@ -138,6 +159,7 @@ module.exports = async function handler(req, res) {
                 accountName: a.name,
                 accountId: a.id,
                 ...instOf(t.creditCardMetadata),
+                ...(t.creditCardMetadata && t.creditCardMetadata.billId ? { billId: t.creditCardMetadata.billId } : {}),
               });
             }
             qs = page.next || null;
