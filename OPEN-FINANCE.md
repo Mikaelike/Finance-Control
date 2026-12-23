@@ -52,6 +52,9 @@ Também dá para adicionar um banco colando o **id da conexão (item id)** em Co
 ### Como a importação funciona
 
 - Entram só lançamentos do ano selecionado. Sincronizar de novo não duplica nada.
+- No Open Finance, o saldo do cartão é o limite usado (soma todas as faturas e parcelas futuras). O app
+  usa as faturas do banco para separar por mês e desconta só o que está em aberto agora. O dia de
+  fechamento não vem do banco: é estimado e pode ser corrigido em Ajustes → Cartões.
 - Transferências entre suas próprias contas e pagamento de fatura são ignorados, para não
   contar o mesmo gasto duas vezes (a compra já entra pelo cartão).
 - Aplicações e resgates (CDB, caixinha, Tesouro) entram como Aporte e Resgate.
